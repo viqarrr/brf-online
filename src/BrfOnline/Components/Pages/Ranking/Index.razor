@@ -25,36 +25,56 @@
     <Card>
         <CardContent Class="pt-6">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Select Value="@_yearFilter" ValueChanged="OnYearChanged">
-                    <option value="">Semua Tahun Target</option>
-                    @foreach (var y in TargetYears)
-                    {
-                        <option @key="y" value="@y">@y</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_yearFilter" ValueChanged="OnYearChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(string.IsNullOrEmpty(_yearFilter) ? "Semua Tahun Target" : _yearFilter)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Tahun Target</SelectItem>
+                        @foreach (var y in TargetYears)
+                        {
+                            <SelectItem @key="y" Value="@y.ToString()">@y</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_quarterFilter" ValueChanged="OnQuarterChanged">
-                    <option value="">Semua Quarter</option>
-                    <option value="1">Q1</option>
-                    <option value="2">Q2</option>
-                    <option value="3">Q3</option>
-                    <option value="4">Q4</option>
+                <Select UseCustomSelect="true" Value="@_quarterFilter" ValueChanged="OnQuarterChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_quarterFilter switch { "1" => "Q1", "2" => "Q2", "3" => "Q3", "4" => "Q4", _ => "Semua Quarter" })</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Quarter</SelectItem>
+                        <SelectItem Value="1">Q1</SelectItem>
+                        <SelectItem Value="2">Q2</SelectItem>
+                        <SelectItem Value="3">Q3</SelectItem>
+                        <SelectItem Value="4">Q4</SelectItem>
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_query.DepartmentId" ValueChanged="OnDepartmentChanged">
-                    <option value="">Semua Departemen</option>
-                    @foreach (var dept in _lookups.Departments)
-                    {
-                        <option @key="dept.Id" value="@dept.Id">@dept.Name</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_query.DepartmentId" ValueChanged="OnDepartmentChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_lookups.Departments.FirstOrDefault(d => d.Id == _query.DepartmentId)?.Name ?? "Semua Departemen")</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Departemen</SelectItem>
+                        @foreach (var dept in _lookups.Departments)
+                        {
+                            <SelectItem @key="dept.Id" Value="@dept.Id">@dept.Name</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_query.RequestType" ValueChanged="OnRequestTypeChanged">
-                    <option value="">Semua Jenis</option>
-                    @foreach (var rt in _lookups.RequestTypes)
-                    {
-                        <option @key="rt" value="@rt">@rt</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_query.RequestType" ValueChanged="OnRequestTypeChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(string.IsNullOrEmpty(_query.RequestType) ? "Semua Jenis" : _query.RequestType)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Jenis</SelectItem>
+                        @foreach (var rt in _lookups.RequestTypes)
+                        {
+                            <SelectItem @key="rt" Value="@rt">@rt</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
             </div>
         </CardContent>

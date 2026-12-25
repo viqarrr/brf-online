@@ -1,0 +1,1672 @@
+@using System.Globalization
+@attribute [Route(AppRoutes.MasterDataIbcdQuestions)]
+@attribute [Authorize(Policy = Permissions.MasterDataAccess)]
+@implements IDisposable
+@inject IIBCDService IBCDService
+@inject SonnerService Sonner
+
+<PageTitle>Master Data Pertanyaan IBCD - BRF Online</PageTitle>
+
+<div class="space-y-6">
+    <div class="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight">Master Data Pertanyaan IBCD</h1>
+            <p class="mt-1 text-sm text-muted-foreground">
+                Kelola pertanyaan dinamis bertipe teks panjang, checkbox, maupun bullet (sub-pertanyaan).
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <Button Variant="ButtonVariant.Outline" Class="gap-1.5" OnClick="TogglePreviewMode">
+                <Blazicon Svg="@(_previewMode ? Lucide.SquarePen : Lucide.Eye)" class="h-4 w-4" />
+                <span>@(_previewMode ? "Kembali ke Editor" : "Preview Form")</span>
+            </Button>
+            @if (!_previewMode)
+            {
+                <Button Class="gap-1.5" OnClick="@(() => OpenCreateDialog(null))">
+                    <Blazicon Svg="Lucide.Plus" class="h-4 w-4" />
+                    <span>Tambah Pertanyaan</span>
+                </Button>
+            }
+        </div>
+    </div>
+
+    @if (!_previewMode)
+    {
+        <Card>
+            <CardContent Class="pt-6">
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <div class="sm:col-span-2">
+                        <Input Value="@(_query.Search ?? "")"
+                               ValueChanged="OnSearchChanged"
+                               Placeholder="Cari pertanyaan atau sub-pertanyaan IBCD..." />
+                    </div>
+                    <Select UseCustomSelect="true" Value="@_statusFilter" ValueChanged="OnStatusChanged">
+                        <SelectTrigger>
+                            <span class="truncate">@(_statusFilter == "all" ? "Semua Status" : "Hanya Aktif")</span>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem Value="active">Hanya Aktif</SelectItem>
+                            <SelectItem Value="all">Semua Status</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+            </CardContent>
+        </Card>
+    }
+
+    @if (_loading)
+    {
+        <div class="space-y-3">
+            @for (var i = 0; i < 3; i++)
+            {
+                <Card @key="i"><CardContent Class="pt-6"><Skeleton Class="h-20 w-full" /></CardContent></Card>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <Alert Variant="AlertVariant.Destructive" Title="Gagal memuat pertanyaan IBCD">
+            <p>@_error</p>
+            <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" Class="mt-3" OnClick="LoadAsync">Coba Lagi</Button>
+        </Alert>
+    }
+    else if (_questions.Count == 0)
+    {
+        <EmptyState Title="Belum ada pertanyaan IBCD"
+                    Description="Tambahkan pertanyaan teks panjang, checkbox, atau grup sub-pertanyaan baru."
+                    Class="rounded-xl border border-dashed bg-card/50">
+            <Action>
+                <Button Class="gap-1.5" OnClick="@(() => OpenCreateDialog(null))">
+                    <Blazicon Svg="Lucide.Plus" class="h-4 w-4" />
+                    <span>Tambah Pertanyaan</span>
+                </Button>
+            </Action>
+        </EmptyState>
+    }
+    else if (_previewMode)
+    {
+        var activeRoots = _questions.Where(q => q.IsActive).OrderBy(q => q.OrderIndex).ToList();
+        <Card>
+            <CardHeader Class="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <CardTitle Class="text-lg">Pratinjau Form IBCD</CardTitle>
+                    <CardDescription>
+                        Simulasi tampilan pengisian form oleh pengguna (isian di mode preview tidak disimpan ke database).
+                    </CardDescription>
+                </div>
+                <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" OnClick="ResetPreviewAnswers">
+                    Reset Isian
+                </Button>
+            </CardHeader>
+            <CardContent Class="space-y-6 pt-6">
+                @if (activeRoots.Count == 0)
+                {
+                    <p class="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                        Tidak ada pertanyaan aktif untuk ditampilkan.
+                    </p>
+                }
+                else
+                {
+                    <div class="overflow-hidden rounded-lg border border-foreground/30">
+                        @for (var i = 0; i < activeRoots.Count; i++)
+                        {
+                            var q = activeRoots[i];
+                            var isLast = i == activeRoots.Count - 1;
+                            <div @key="q.Id"
+                                 class="grid grid-cols-1 md:grid-cols-[280px_1fr] @(!isLast ? "border-b border-foreground/30" : "")">
+                                <!-- Kolom Kiri: Label Pertanyaan -->
+                                <div class="bg-muted/50 px-4 py-3.5 md:border-r md:border-foreground/30">
+                                    <p class="text-sm font-semibold leading-snug text-foreground">
+                                        @q.Label
+                                        @if (q.IsRequired && q.Type != IBCDQuestionType.Group)
+                                        {
+                                            <span class="ml-0.5 text-destructive">*</span>
+                                        }
+                                    </p>
+                                    @if (!string.IsNullOrWhiteSpace(q.Description))
+                                    {
+                                        <p class="mt-1 text-xs leading-snug text-muted-foreground">@q.Description</p>
+                                    }
+                                </div>
+
+                                <!-- Kolom Kanan: Input / Sub-pertanyaan / Checkbox -->
+                                <div class="bg-background px-4 py-3.5">
+                                    @if (q.Type == IBCDQuestionType.LongText)
+                                    {
+                                        <Textarea Value="@GetPreviewText(q.Id)"
+                                                  ValueChanged="@(v => _previewTextValues[q.Id] = v)"
+                                                  Placeholder="Tuliskan jawaban Anda di sini..." />
+                                    }
+                                    else if (q.Type == IBCDQuestionType.Checkbox)
+                                    {
+                                        var activeOpts = q.Options.Where(o => o.IsActive).OrderBy(o => o.OrderIndex).ToList();
+                                        <div class="space-y-2">
+                                            @foreach (var opt in activeOpts)
+                                            {
+                                                var isChecked = IsPreviewOptionChecked(q.Id, opt.Id);
+                                                <label @key="opt.Id" class="flex cursor-pointer items-start gap-2.5 text-sm">
+                                                    <input type="checkbox"
+                                                           checked="@isChecked"
+                                                           @onchange="@(e => TogglePreviewOption(q.Id, opt.Id, e.Value is bool b && b))"
+                                                           class="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary" />
+                                                    <span class="leading-snug">@opt.Label</span>
+                                                </label>
+                                            }
+                                        </div>
+                                    }
+                                    else if (q.Type == IBCDQuestionType.Group)
+                                    {
+                                        var activeSubs = q.SubQuestions.Where(s => s.IsActive).OrderBy(s => s.OrderIndex).ToList();
+                                        @if (activeSubs.Count == 0)
+                                        {
+                                            <p class="text-xs text-muted-foreground">Belum ada sub-pertanyaan aktif dalam grup ini.</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="space-y-4">
+                                                @for (var sIdx = 0; sIdx < activeSubs.Count; sIdx++)
+                                                {
+                                                    var sub = activeSubs[sIdx];
+                                                    <div @key="sub.Id" class="space-y-1.5">
+                                                        <p class="text-sm font-medium leading-snug underline underline-offset-2">
+                                                            @sub.Label@(":")
+                                                            @if (sub.IsRequired)
+                                                            {
+                                                                <span class="ml-0.5 text-destructive no-underline">*</span>
+                                                            }
+                                                        </p>
+                                                        @if (!string.IsNullOrWhiteSpace(sub.Description))
+                                                        {
+                                                            <p class="text-xs leading-snug text-muted-foreground">@sub.Description</p>
+                                                        }
+
+                                                        @if (sub.Type == IBCDQuestionType.LongText)
+                                                        {
+                                                            <Textarea Value="@GetPreviewText(sub.Id)"
+                                                                      ValueChanged="@(v => _previewTextValues[sub.Id] = v)"
+                                                                      Placeholder="Tuliskan jawaban Anda di sini..." />
+                                                        }
+                                                        else if (sub.Type == IBCDQuestionType.Checkbox)
+                                                        {
+                                                            var subOpts = sub.Options.Where(o => o.IsActive).OrderBy(o => o.OrderIndex).ToList();
+                                                            <div class="space-y-2">
+                                                                @foreach (var opt in subOpts)
+                                                                {
+                                                                    var isChecked = IsPreviewOptionChecked(sub.Id, opt.Id);
+                                                                    <label @key="opt.Id" class="flex cursor-pointer items-start gap-2.5 text-sm">
+                                                                        <input type="checkbox"
+                                                                               checked="@isChecked"
+                                                                               @onchange="@(e => TogglePreviewOption(sub.Id, opt.Id, e.Value is bool b && b))"
+                                                                               class="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary" />
+                                                                        <span class="leading-snug">@opt.Label</span>
+                                                                    </label>
+                                                                }
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </CardContent>
+        </Card>
+    }
+    else
+    {
+        @if (CanDragReorder)
+        {
+            <p class="text-xs text-muted-foreground">
+                Seret ikon titik enam (<span class="font-medium text-foreground">⋮⋮</span>) untuk mengatur urutan. Gunakan tombol <strong>Edit</strong> untuk mengubah pertanyaan, deskripsi, tipe, atau opsi.
+            </p>
+        }
+
+        <Card Class="overflow-hidden border-foreground/30">
+            <Table>
+                <TableHeader Class="bg-muted/60 [&_tr]:border-b-2 [&_tr]:border-foreground/30">
+                    <TableRow Class="hover:bg-transparent">
+                        <TableHead Class="h-11 w-24 py-2.5">Nomer</TableHead>
+                        <TableHead Class="h-11 py-2.5">Pertanyaan</TableHead>
+                        <TableHead Class="h-11 w-36 py-2.5">Tipe</TableHead>
+                        <TableHead Class="h-11 w-24 py-2.5 text-center">Wajib</TableHead>
+                        <TableHead Class="h-11 w-28 py-2.5 text-center">Status</TableHead>
+                        <TableHead Class="h-11 w-24 py-2.5 text-right">Aksi</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    @for (var qIdx = 0; qIdx < _questions.Count; qIdx++)
+                    {
+                        var q = _questions[qIdx];
+                        var isFirstRoot = qIdx == 0;
+                        var isGroupParent = q.Type == IBCDQuestionType.Group || q.Type == IBCDQuestionType.Checkbox;
+                        var isRootDragging = _draggedId == q.Id && _dragParentId is null;
+                        var isRootDropTarget = _dragOverId == q.Id && _dragParentId is null && _draggedId != q.Id;
+                        <TableRow @key="q.Id"
+                                  draggable="@(CanDragReorder ? "true" : "false")"
+                                  @ondragstart="@(() => OnDragStart(q.Id, null))"
+                                  @ondragover:preventDefault
+                                  @ondragenter="@(() => OnDragEnter(q.Id, null))"
+                                  @ondrop="@(() => OnDropRootAsync(q.Id))"
+                                  @ondragend="OnDragEnd"
+                                  Class="@($"dnd-item {(!isFirstRoot ? "border-t-2 border-t-foreground/20" : "")} {(isGroupParent ? "bg-muted/25" : "bg-background")} {(!q.IsActive ? "opacity-65" : "")} {(isRootDragging ? "opacity-45" : "")} {(isRootDropTarget ? "dnd-row-over" : "")}")">
+                            <TableCell Class="py-3 align-middle font-mono text-sm font-semibold whitespace-nowrap">
+                                <div class="inline-flex items-center gap-2">
+                                    @if (CanDragReorder)
+                                    {
+                                        <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan">
+                                            <Blazicon Svg="Lucide.GripVertical" class="h-4 w-4" />
+                                        </span>
+                                    }
+                                    <span>@q.OrderIndex</span>
+                                </div>
+                            </TableCell>
+                            <TableCell Class="py-3 align-middle">
+                                <div class="flex flex-wrap items-baseline gap-2">
+                                    <p class="font-semibold leading-snug text-foreground">@q.Label</p>
+                                    @if (q.Type == IBCDQuestionType.Group)
+                                    {
+                                        <span class="text-xs text-muted-foreground">(@q.SubQuestions.Count sub-pertanyaan)</span>
+                                    }
+                                    else if (q.Type == IBCDQuestionType.Checkbox)
+                                    {
+                                        <span class="text-xs text-muted-foreground">(@q.Options.Count opsi)</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(q.Description))
+                                {
+                                    <p class="mt-0.5 text-xs text-muted-foreground">@q.Description</p>
+                                }
+                            </TableCell>
+                            <TableCell Class="py-3 align-middle whitespace-nowrap">
+                                <span class="@($"inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium {GetTypeBadgeClass(q.Type)}")">@GetTypeLabel(q.Type)</span>
+                            </TableCell>
+                            <TableCell Class="py-3 align-middle text-center whitespace-nowrap">
+                                @if (q.Type == IBCDQuestionType.Group)
+                                {
+                                    <span class="text-sm text-muted-foreground">—</span>
+                                }
+                                else if (q.IsRequired)
+                                {
+                                    <span class="inline-flex items-center gap-1 text-sm font-medium text-foreground">
+                                        <Blazicon Svg="Lucide.Check" class="h-4 w-4 text-primary" />
+                                        <span>Ya</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-sm text-muted-foreground">Tidak</span>
+                                }
+                            </TableCell>
+                            <TableCell Class="py-3 align-middle text-center whitespace-nowrap">
+                                @if (q.IsActive)
+                                {
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+                                        <span>Aktif</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-muted-foreground/60"></span>
+                                        <span>Nonaktif</span>
+                                    </span>
+                                }
+                            </TableCell>
+                            <TableCell Class="py-3 align-middle text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-0.5">
+                                    <Tooltip>
+                                        <Trigger>
+                                            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="h-8 w-8"
+                                                    aria-label="Edit" OnClick="@(() => OpenEditDialog(q))">
+                                                <Blazicon Svg="Lucide.SquarePen" class="h-4 w-4" />
+                                            </Button>
+                                        </Trigger>
+                                        <Content><span class="whitespace-nowrap text-xs">Edit Pertanyaan</span></Content>
+                                    </Tooltip>
+                                    <Tooltip>
+                                        <Trigger>
+                                            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                                    Class="h-8 w-8 text-destructive hover:text-destructive"
+                                                    aria-label="Hapus" OnClick="@(() => ConfirmDelete(q))">
+                                                <Blazicon Svg="Lucide.Trash" class="h-4 w-4" />
+                                            </Button>
+                                        </Trigger>
+                                        <Content><span class="whitespace-nowrap text-xs">Hapus / Nonaktifkan</span></Content>
+                                    </Tooltip>
+                                </div>
+                            </TableCell>
+                        </TableRow>
+
+                        @if (q.Type == IBCDQuestionType.Checkbox)
+                        {
+                            @for (var oi = 0; oi < q.Options.Count; oi++)
+                            {
+                                var opt = q.Options[oi];
+                                var isInlineOptDrag = _draggedInlineOptId == opt.Id && _dragInlineOptQuestionId == q.Id;
+                                var isInlineOptOver = _dragOverInlineOptId == opt.Id && _dragInlineOptQuestionId == q.Id && _draggedInlineOptId != opt.Id;
+                                <TableRow @key="opt.Id"
+                                          draggable="@(q.Options.Count > 1 ? "true" : "false")"
+                                          @ondragstart="@(() => OnInlineOptDragStart(q.Id, opt.Id))"
+                                          @ondragover:preventDefault
+                                          @ondragenter="@(() => OnInlineOptDragEnter(q.Id, opt.Id))"
+                                          @ondrop="@(() => OnInlineOptDrop(q, opt.Id))"
+                                          @ondragend="OnInlineOptDragEnd"
+                                          Class="@($"dnd-item border-b border-border/70 bg-muted/5 {(!opt.IsActive ? "opacity-60" : "")} {(isInlineOptDrag ? "opacity-45" : "")} {(isInlineOptOver ? "dnd-row-over" : "")}")">
+                                    <TableCell Class="border-l-4 border-l-violet-500 py-2.5 pl-4 align-middle whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <Blazicon Svg="Lucide.CornerDownRight" class="h-3.5 w-3.5 shrink-0 text-violet-500/80" />
+                                            @if (q.Options.Count > 1)
+                                            {
+                                                <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan opsi">
+                                                    <Blazicon Svg="Lucide.GripVertical" class="h-3.5 w-3.5" />
+                                                </span>
+                                            }
+                                            <input type="checkbox" disabled class="h-3.5 w-3.5 shrink-0 rounded border-input accent-primary" />
+                                        </div>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 pl-8 align-middle">
+                                        <p class="text-sm leading-snug @(!opt.IsActive ? "line-through text-muted-foreground" : "text-foreground/90")">@opt.Label</p>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle whitespace-nowrap">
+                                        <span class="text-xs font-medium text-violet-700 dark:text-violet-300">Opsi</span>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-center whitespace-nowrap">
+                                        <span class="text-sm text-muted-foreground">—</span>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-center whitespace-nowrap">
+                                        @if (opt.IsActive)
+                                        {
+                                            <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+                                                <span>Aktif</span>
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                                <span class="h-1.5 w-1.5 rounded-full bg-muted-foreground/60"></span>
+                                                <span>Nonaktif</span>
+                                            </span>
+                                        }
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-right whitespace-nowrap">
+                                        <span class="text-xs text-muted-foreground">—</span>
+                                    </TableCell>
+                                </TableRow>
+                            }
+                            <TableRow Class="bg-violet-50/40 hover:bg-violet-50/70 dark:bg-violet-950/15 dark:hover:bg-violet-950/25">
+                                <TableCell Class="border-l-4 border-l-violet-500 py-1.5 pl-4" colspan="6">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm"
+                                            Class="h-7 gap-1.5 px-2.5 text-xs font-medium text-violet-700 hover:bg-violet-100/70 hover:text-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+                                            OnClick="@(() => AddInlineOptionAsync(q))">
+                                        <Blazicon Svg="Lucide.Plus" class="h-3.5 w-3.5" />
+                                        <span>Tambah Opsi</span>
+                                    </Button>
+                                </TableCell>
+                            </TableRow>
+                        }
+                        else if (q.Type == IBCDQuestionType.Group)
+                        {
+                            @for (var idx = 0; idx < q.SubQuestions.Count; idx++)
+                            {
+                                var sub = q.SubQuestions[idx];
+                                var isSubDragging = _draggedId == sub.Id && _dragParentId == q.Id;
+                                var isSubDropTarget = _dragOverId == sub.Id && _dragParentId == q.Id && _draggedId != sub.Id;
+                                <TableRow @key="sub.Id"
+                                          draggable="@(CanDragReorder ? "true" : "false")"
+                                          @ondragstart="@(() => OnDragStart(sub.Id, q.Id))"
+                                          @ondragover:preventDefault
+                                          @ondragenter="@(() => OnDragEnter(sub.Id, q.Id))"
+                                          @ondrop="@(() => OnDropSubAsync(q, sub.Id))"
+                                          @ondragend="OnDragEnd"
+                                          Class="@($"dnd-item border-b border-border/70 bg-muted/5 {(!sub.IsActive ? "opacity-60" : "")} {(isSubDragging ? "opacity-45" : "")} {(isSubDropTarget ? "dnd-row-over" : "")}")">
+                                    <TableCell Class="border-l-4 border-l-primary py-2.5 pl-4 align-middle whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <Blazicon Svg="Lucide.CornerDownRight" class="h-3.5 w-3.5 shrink-0 text-primary/70" />
+                                            @if (CanDragReorder)
+                                            {
+                                                <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan">
+                                                    <Blazicon Svg="Lucide.GripVertical" class="h-3.5 w-3.5" />
+                                                </span>
+                                            }
+                                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+                                        </div>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 pl-8 align-middle">
+                                        <p class="text-sm font-medium leading-snug text-foreground/95">@sub.Label</p>
+                                        @if (!string.IsNullOrWhiteSpace(sub.Description))
+                                        {
+                                            <p class="mt-0.5 text-xs text-muted-foreground">@sub.Description</p>
+                                        }
+                                        @if (sub.Type == IBCDQuestionType.Checkbox && sub.Options.Count > 0)
+                                        {
+                                            <div class="mt-2 flex flex-col items-start gap-1.5">
+                                                @foreach (var opt in sub.Options.OrderBy(o => o.OrderIndex))
+                                                {
+                                                    <span @key="opt.Id" class="inline-flex items-center gap-2 rounded border bg-background px-2.5 py-1 text-xs">
+                                                        <input type="checkbox" disabled class="h-3.5 w-3.5 rounded border-input accent-primary" />
+                                                        <span class="@(!opt.IsActive ? "line-through text-muted-foreground" : null)">@opt.Label</span>
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle whitespace-nowrap">
+                                        <span class="@($"inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium {GetTypeBadgeClass(sub.Type)}")">@GetTypeLabel(sub.Type)</span>
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-center whitespace-nowrap">
+                                        @if (sub.IsRequired)
+                                        {
+                                            <span class="inline-flex items-center gap-1 text-sm font-medium text-foreground">
+                                                <Blazicon Svg="Lucide.Check" class="h-4 w-4 text-primary" />
+                                                <span>Ya</span>
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-sm text-muted-foreground">Tidak</span>
+                                        }
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-center whitespace-nowrap">
+                                        @if (sub.IsActive)
+                                        {
+                                            <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+                                                <span>Aktif</span>
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                                <span class="h-1.5 w-1.5 rounded-full bg-muted-foreground/60"></span>
+                                                <span>Nonaktif</span>
+                                            </span>
+                                        }
+                                    </TableCell>
+                                    <TableCell Class="py-2.5 align-middle text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center justify-end gap-0.5">
+                                            <Tooltip>
+                                                <Trigger>
+                                                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon" Class="h-8 w-8"
+                                                            aria-label="Edit sub-pertanyaan" OnClick="@(() => OpenEditDialog(sub))">
+                                                        <Blazicon Svg="Lucide.SquarePen" class="h-4 w-4" />
+                                                    </Button>
+                                                </Trigger>
+                                                <Content><span class="whitespace-nowrap text-xs">Edit Sub-Pertanyaan</span></Content>
+                                            </Tooltip>
+                                            <Tooltip>
+                                                <Trigger>
+                                                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                                            Class="h-8 w-8 text-destructive hover:text-destructive"
+                                                            aria-label="Hapus sub-pertanyaan" OnClick="@(() => ConfirmDelete(sub))">
+                                                        <Blazicon Svg="Lucide.Trash" class="h-4 w-4" />
+                                                    </Button>
+                                                </Trigger>
+                                                <Content><span class="whitespace-nowrap text-xs">Hapus / Nonaktifkan</span></Content>
+                                            </Tooltip>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            }
+                            <TableRow Class="bg-sky-50/40 hover:bg-sky-50/70 dark:bg-sky-950/15 dark:hover:bg-sky-950/25">
+                                <TableCell Class="border-l-4 border-l-primary py-1.5 pl-4" colspan="6">
+                                    <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Sm"
+                                            Class="h-7 gap-1.5 px-2.5 text-xs font-medium text-sky-700 hover:bg-sky-100/70 hover:text-sky-800 dark:text-sky-300 dark:hover:bg-sky-950/40"
+                                            OnClick="@(() => OpenCreateDialog(q))">
+                                        <Blazicon Svg="Lucide.Plus" class="h-3.5 w-3.5" />
+                                        <span>Tambah Sub-Pertanyaan</span>
+                                    </Button>
+                                </TableCell>
+                            </TableRow>
+                        }
+                    }
+                </TableBody>
+            </Table>
+            <div class="border-t-2 border-foreground/30 bg-muted/20 p-3">
+                <Button Variant="ButtonVariant.Outline"
+                        Class="w-full gap-1.5 border-dashed border-foreground/40 hover:border-primary hover:text-primary"
+                        OnClick="@(() => OpenCreateDialog(null))">
+                    <Blazicon Svg="Lucide.Plus" class="h-4 w-4" />
+                    <span>Tambah Pertanyaan</span>
+                </Button>
+            </div>
+        </Card>
+    }
+</div>
+
+<Dialog @bind-Open="_dialogOpen">
+    <DialogContent Class="max-w-xl">
+        <DialogHeader>
+            <DialogTitle>@GetDialogTitle()</DialogTitle>
+            <DialogDescription>
+                @(_formParentId.HasValue
+                    ? "Sub-pertanyaan akan tampil sebagai poin bullet di bawah pertanyaan induk."
+                    : "Atur label pertanyaan, tipe input, urutan, dan opsi jika bertipe Checkbox.")
+            </DialogDescription>
+        </DialogHeader>
+
+        <div class="space-y-4">
+            @if (!string.IsNullOrWhiteSpace(_formError))
+            {
+                <Alert Variant="AlertVariant.Destructive" Title="Gagal menyimpan">
+                    @_formError
+                </Alert>
+            }
+
+            <Field Label="Pertanyaan / Label" Required="true" Error="@GetFieldError("label")">
+                <Textarea Value="@_formLabel"
+                          ValueChanged="v => _formLabel = v"
+                          Placeholder="Tuliskan pertanyaan IBCD..." />
+            </Field>
+
+            <Field Label="Deskripsi Tambahan (Opsional)" Error="@GetFieldError("description")">
+                <Input Value="@(_formDescription ?? "")"
+                       ValueChanged="v => _formDescription = v"
+                       Placeholder="Contoh: Wajib diisi untuk permintaan Enhancement..." />
+            </Field>
+
+            <Field Label="Tipe Pertanyaan" Required="true" Error="@GetFieldError("type")">
+                <Select UseCustomSelect="true" Value="@_formType.ToString()" ValueChanged="OnTypeChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@GetTypeLabel(_formType)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="@IBCDQuestionType.LongText.ToString()">Teks Panjang</SelectItem>
+                        <SelectItem Value="@IBCDQuestionType.Checkbox.ToString()">Checkbox (Pilihan)</SelectItem>
+                        @if (!_formParentId.HasValue)
+                        {
+                            <SelectItem Value="@IBCDQuestionType.Group.ToString()">Bullet</SelectItem>
+                        }
+                    </SelectContent>
+                </Select>
+            </Field>
+
+            @if (_formType == IBCDQuestionType.Checkbox)
+            {
+                <div class="space-y-2 rounded-lg border bg-muted/20 p-3">
+                    <div>
+                        <p class="text-sm font-medium">Opsi Checkbox</p>
+                        @if (_formOptions.Count > 1)
+                        {
+                            <p class="text-[11px] text-muted-foreground">Seret ikon ⋮⋮ untuk mengatur urutan opsi.</p>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(GetFieldError("options")))
+                    {
+                        <p class="text-xs text-destructive">@GetFieldError("options")</p>
+                    }
+
+                    @for (var i = 0; i < _formOptions.Count; i++)
+                    {
+                        var row = _formOptions[i];
+                        var index = i;
+                        var isOptDragging = _draggedOptionKey == row.Key;
+                        var isOptDropTarget = _dragOverOptionKey == row.Key && _draggedOptionKey != row.Key;
+                        <div @key="row.Key"
+                             draggable="@(_formOptions.Count > 1 ? "true" : "false")"
+                             @ondragstart="@(() => OnOptionDragStart(row.Key))"
+                             @ondragover:preventDefault
+                             @ondragenter="@(() => OnOptionDragEnter(row.Key))"
+                             @ondrop="@(() => OnOptionDrop(row.Key))"
+                             @ondragend="OnOptionDragEnd"
+                             class="@($"dnd-item flex items-center gap-2 rounded-md border border-transparent px-1 py-0.5 {(isOptDragging ? "dnd-dragging" : "")} {(isOptDropTarget ? "dnd-over bg-background" : "")}")">
+                            @if (_formOptions.Count > 1)
+                            {
+                                <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan opsi">
+                                    <Blazicon Svg="Lucide.GripVertical" class="h-4 w-4 shrink-0" />
+                                </span>
+                            }
+                            <Input Value="@row.Label"
+                                   ValueChanged="@(v => row.Label = v)"
+                                   Placeholder="@($"Opsi {index + 1}")" />
+                            <Switch @bind-Checked="row.IsActive" />
+                            <Button Variant="ButtonVariant.Ghost" Size="ButtonSize.Icon"
+                                    Class="h-8 w-8 shrink-0 text-destructive hover:text-destructive"
+                                    aria-label="Hapus opsi"
+                                    OnClick="@(() => RemoveOptionRow(row))">
+                                <Blazicon Svg="Lucide.Trash" class="h-4 w-4" />
+                            </Button>
+                        </div>
+                    }
+
+                    <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm"
+                            Class="w-full gap-1.5 border-dashed border-foreground/40 hover:border-primary hover:text-primary"
+                            OnClick="AddOptionRow">
+                        <Blazicon Svg="Lucide.Plus" class="h-3.5 w-3.5" />
+                        <span>Tambah Opsi</span>
+                    </Button>
+                </div>
+            }
+            <div class="grid gap-3 sm:grid-cols-2">
+                @if (_formType != IBCDQuestionType.Group)
+                {
+                    <div class="flex items-center justify-between rounded-md border px-3 py-2.5">
+                        <div>
+                            <p class="text-sm font-medium">Wajib Diisi</p>
+                            <p class="text-xs text-muted-foreground">Harus dijawab saat pengisian form.</p>
+                        </div>
+                        <Switch @bind-Checked="_formIsRequired" />
+                    </div>
+                }
+
+                <div class="flex items-center justify-between rounded-md border px-3 py-2.5">
+                    <div>
+                        <p class="text-sm font-medium">Status Aktif</p>
+                        <p class="text-xs text-muted-foreground">Tampilkan pada form IBCD.</p>
+                    </div>
+                    <Switch @bind-Checked="_formIsActive" />
+                </div>
+            </div>
+        </div>
+
+        <DialogFooter>
+            <Button Variant="ButtonVariant.Outline" Disabled="_saving" OnClick="() => _dialogOpen = false">Batal</Button>
+            <Button IsLoading="_saving" OnClick="SaveAsync">Simpan</Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
+
+<AlertDialog @bind-IsOpen="_deleteDialogOpen">
+    <AlertDialogContent>
+        <AlertDialogHeader>
+            <AlertDialogTitle>Hapus / Nonaktifkan Pertanyaan?</AlertDialogTitle>
+            <AlertDialogDescription>
+                Pertanyaan "@_deleteTarget?.Label" akan dihapus permanen jika belum memiliki jawaban/sub-pertanyaan,
+                atau dinonaktifkan (soft delete) agar data jawaban lama tetap aman.
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+            <Button Variant="ButtonVariant.Outline" Disabled="_deleting" OnClick="() => _deleteDialogOpen = false">Batal</Button>
+            <Button Variant="ButtonVariant.Destructive" IsLoading="_deleting" OnClick="ExecuteDeleteAsync">Ya, Lanjutkan</Button>
+        </AlertDialogFooter>
+    </AlertDialogContent>
+</AlertDialog>
+
+<AlertDialog @bind-IsOpen="_reorderDialogOpen">
+    <AlertDialogContent>
+        <AlertDialogHeader>
+            <AlertDialogTitle>Simpan Perubahan Urutan?</AlertDialogTitle>
+            <AlertDialogDescription>
+                @_pendingReorderDescription
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+            <Button Variant="ButtonVariant.Outline" Disabled="_reordering" OnClick="CancelReorder">Batal</Button>
+            <Button IsLoading="_reordering" OnClick="ConfirmReorderAsync">Ya, Simpan Urutan</Button>
+        </AlertDialogFooter>
+    </AlertDialogContent>
+</AlertDialog>
+
+@code {
+    private sealed class OptionFormRow
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+        public Guid? Id { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+    }
+
+    private sealed class SubQuestionFormRow
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+        public Guid? Id { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public IBCDQuestionType Type { get; set; } = IBCDQuestionType.LongText;
+        public bool IsRequired { get; set; } = true;
+        public bool IsActive { get; set; } = true;
+        public List<OptionFormRow> Options { get; set; } = [];
+    }
+
+    private readonly IBCDQuestionQuery _query = new()
+    {
+        FormTemplateId = IBCDDefaults.DefaultFormTemplateId,
+        IncludeInactive = false
+    };
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private CancellationTokenSource? _searchDebounce;
+
+    private List<IBCDQuestionDto> _questions = [];
+    private string _statusFilter = "active";
+    private bool _loading = true;
+    private string? _error;
+
+    private bool _dialogOpen;
+    private bool _saving;
+    private Guid? _editingId;
+    private Guid? _formParentId;
+    private string _formLabel = string.Empty;
+    private string? _formDescription;
+    private IBCDQuestionType _formType = IBCDQuestionType.LongText;
+    private int _formOrderIndex = 1;
+    private bool _formIsRequired = true;
+    private bool _formIsActive = true;
+    private List<OptionFormRow> _formOptions = [];
+    private List<SubQuestionFormRow> _formSubQuestions = [];
+    private HashSet<Guid> _originalSubIds = [];
+    private string? _formError;
+    private Dictionary<string, string[]> _fieldErrors = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool _deleteDialogOpen;
+    private bool _deleting;
+    private IBCDQuestionDto? _deleteTarget;
+
+    private Guid? _draggedId;
+    private Guid? _dragParentId;
+    private Guid? _dragOverId;
+    private Guid? _draggedOptionKey;
+    private Guid? _dragOverOptionKey;
+    private Guid? _draggedSubRowKey;
+    private Guid? _dragOverSubRowKey;
+    private bool _reorderDialogOpen;
+    private bool _reordering;
+    private List<Guid> _pendingReorderIds = [];
+    private string _pendingReorderDescription = string.Empty;
+
+    private bool CanDragReorder => string.IsNullOrWhiteSpace(_query.Search);
+
+    private bool _previewMode;
+    private readonly Dictionary<Guid, string> _previewTextValues = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> _previewSelectedOptions = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var res = await IBCDService.GetQuestionsTreeAsync(_query, _lifetimeCts.Token);
+            if (res.IsSuccess && res.Data is not null)
+            {
+                _questions = res.Data;
+            }
+            else
+            {
+                _error = res.ErrorMessage ?? "Gagal memuat pertanyaan IBCD.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _error = $"Koneksi database belum tersedia: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnSearchChanged(string val)
+    {
+        _query.Search = string.IsNullOrWhiteSpace(val) ? null : val;
+        _searchDebounce?.Cancel();
+        _searchDebounce?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _searchDebounce = cts;
+        _ = DebouncedSearchAsync(cts);
+    }
+
+    private async Task DebouncedSearchAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            var res = await IBCDService.GetQuestionsTreeAsync(_query, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            await InvokeAsync(() =>
+            {
+                if (res.IsSuccess && res.Data is not null)
+                {
+                    _questions = res.Data;
+                    _error = null;
+                }
+                else
+                {
+                    _error = res.ErrorMessage;
+                }
+                StateHasChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private Task OnStatusChanged(string val)
+    {
+        _statusFilter = val;
+        _query.IncludeInactive = val == "all";
+        return LoadAsync();
+    }
+
+    private void OpenCreateDialog(IBCDQuestionDto? parent)
+    {
+        var siblings = parent is null ? _questions : parent.SubQuestions;
+        var nextOrder = siblings.Count > 0 ? siblings.Max(x => x.OrderIndex) + 1 : 1;
+
+        _editingId = null;
+        _formParentId = parent?.Id;
+        _formLabel = string.Empty;
+        _formDescription = null;
+        _formType = IBCDQuestionType.LongText;
+        _formOrderIndex = nextOrder;
+        _formIsRequired = true;
+        _formIsActive = true;
+        _formOptions = [];
+        _formSubQuestions = [];
+        _originalSubIds = [];
+        _formError = null;
+        _fieldErrors = new(StringComparer.OrdinalIgnoreCase);
+        _dialogOpen = true;
+    }
+
+    private void OpenEditDialog(IBCDQuestionDto item)
+    {
+        _editingId = item.Id;
+        _formParentId = item.ParentQuestionId;
+        _formLabel = item.Label;
+        _formDescription = item.Description;
+        _formType = item.Type;
+        _formOrderIndex = item.OrderIndex;
+        _formIsRequired = item.IsRequired;
+        _formIsActive = item.IsActive;
+        _formOptions = item.Options
+            .OrderBy(o => o.OrderIndex)
+            .Select(o => new OptionFormRow { Id = o.Id, Label = o.Label, IsActive = o.IsActive })
+            .ToList();
+        _formSubQuestions = item.SubQuestions
+            .OrderBy(s => s.OrderIndex)
+            .Select(s => new SubQuestionFormRow
+            {
+                Id = s.Id,
+                Label = s.Label,
+                Description = s.Description,
+                Type = s.Type,
+                IsRequired = s.IsRequired,
+                IsActive = s.IsActive,
+                Options = s.Options
+                    .OrderBy(o => o.OrderIndex)
+                    .Select(o => new OptionFormRow { Id = o.Id, Label = o.Label, IsActive = o.IsActive })
+                    .ToList()
+            })
+            .ToList();
+        _originalSubIds = item.SubQuestions.Select(s => s.Id).ToHashSet();
+        _formError = null;
+        _fieldErrors = new(StringComparer.OrdinalIgnoreCase);
+        _dialogOpen = true;
+    }
+
+    private void OnTypeChanged(string val)
+    {
+        if (Enum.TryParse<IBCDQuestionType>(val, out var parsed))
+        {
+            _formType = parsed;
+            if (_formType == IBCDQuestionType.Checkbox && _formOptions.Count == 0)
+            {
+                _formOptions.Add(new OptionFormRow());
+            }
+        }
+    }
+
+    private void AddOptionRow() => _formOptions.Add(new OptionFormRow());
+
+    private void RemoveOptionRow(OptionFormRow row) => _formOptions.Remove(row);
+
+    private void AddSubQuestionRow() => _formSubQuestions.Add(new SubQuestionFormRow());
+
+    private void RemoveSubQuestionRow(SubQuestionFormRow row) => _formSubQuestions.Remove(row);
+
+    private static void OnSubRowTypeChanged(SubQuestionFormRow row, string val)
+    {
+        if (Enum.TryParse<IBCDQuestionType>(val, out var parsed) && parsed != IBCDQuestionType.Group)
+        {
+            row.Type = parsed;
+            if (row.Type == IBCDQuestionType.Checkbox && row.Options.Count == 0)
+            {
+                row.Options.Add(new OptionFormRow());
+            }
+        }
+    }
+
+    private void OnSubRowDragStart(Guid key)
+    {
+        _draggedSubRowKey = key;
+        _dragOverSubRowKey = null;
+    }
+
+    private void OnSubRowDragEnter(Guid targetKey)
+    {
+        if (_draggedSubRowKey.HasValue && _draggedSubRowKey.Value != targetKey)
+        {
+            _dragOverSubRowKey = targetKey;
+        }
+    }
+
+    private void OnSubRowDragEnd()
+    {
+        _draggedSubRowKey = null;
+        _dragOverSubRowKey = null;
+    }
+
+    private void OnSubRowDrop(Guid targetKey)
+    {
+        if (!_draggedSubRowKey.HasValue || _draggedSubRowKey.Value == targetKey)
+        {
+            OnSubRowDragEnd();
+            return;
+        }
+
+        var oldIndex = _formSubQuestions.FindIndex(s => s.Key == _draggedSubRowKey.Value);
+        var newIndex = _formSubQuestions.FindIndex(s => s.Key == targetKey);
+        OnSubRowDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var moved = _formSubQuestions[oldIndex];
+        _formSubQuestions.RemoveAt(oldIndex);
+        _formSubQuestions.Insert(newIndex, moved);
+    }
+
+    private void OnOptionDragStart(Guid key)
+    {
+        _draggedOptionKey = key;
+        _dragOverOptionKey = null;
+    }
+
+    private void OnOptionDragEnter(Guid targetKey)
+    {
+        if (_draggedOptionKey.HasValue && _draggedOptionKey.Value != targetKey)
+        {
+            _dragOverOptionKey = targetKey;
+        }
+    }
+
+    private void OnOptionDragEnd()
+    {
+        _draggedOptionKey = null;
+        _dragOverOptionKey = null;
+    }
+
+    private void OnOptionDrop(Guid targetKey)
+    {
+        if (!_draggedOptionKey.HasValue || _draggedOptionKey.Value == targetKey)
+        {
+            OnOptionDragEnd();
+            return;
+        }
+
+        var oldIndex = _formOptions.FindIndex(o => o.Key == _draggedOptionKey.Value);
+        var newIndex = _formOptions.FindIndex(o => o.Key == targetKey);
+        OnOptionDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var moved = _formOptions[oldIndex];
+        _formOptions.RemoveAt(oldIndex);
+        _formOptions.Insert(newIndex, moved);
+    }
+
+    private async Task SaveAsync()
+    {
+        _formError = null;
+        _fieldErrors = new(StringComparer.OrdinalIgnoreCase);
+
+        _saving = true;
+        try
+        {
+            var request = new IBCDQuestionUpsertRequest
+            {
+                FormTemplateId = IBCDDefaults.DefaultFormTemplateId,
+                ParentQuestionId = _formParentId,
+                Label = _formLabel,
+                Description = _formDescription,
+                Type = _formType,
+                OrderIndex = _formOrderIndex,
+                IsRequired = _formIsRequired,
+                IsActive = _formIsActive,
+                Options = _formType == IBCDQuestionType.Checkbox
+                    ? _formOptions.Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+                    {
+                        Id = o.Id,
+                        Label = o.Label,
+                        OrderIndex = idx + 1,
+                        IsActive = o.IsActive
+                    }).ToList()
+                    : []
+            };
+
+            var res = _editingId.HasValue
+                ? await IBCDService.UpdateQuestionAsync(_editingId.Value, request, _lifetimeCts.Token)
+                : await IBCDService.CreateQuestionAsync(request, _lifetimeCts.Token);
+
+            if (!res.IsSuccess || res.Data is null)
+            {
+                _fieldErrors = res.ValidationErrors is not null
+                    ? new Dictionary<string, string[]>(res.ValidationErrors, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+                _formError = _fieldErrors.Count == 0 ? (res.ErrorMessage ?? "Gagal menyimpan pertanyaan IBCD.") : null;
+                return;
+            }
+
+            _dialogOpen = false;
+            Sonner.Success(_editingId.HasValue ? "Pertanyaan IBCD berhasil diperbarui." : "Pertanyaan IBCD berhasil ditambahkan.");
+            await LoadAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void ConfirmDelete(IBCDQuestionDto item)
+    {
+        _deleteTarget = item;
+        _deleteDialogOpen = true;
+    }
+
+    private async Task ExecuteDeleteAsync()
+    {
+        if (_deleteTarget is null) return;
+        _deleting = true;
+
+        try
+        {
+            var res = await IBCDService.DeleteQuestionAsync(_deleteTarget.Id, _lifetimeCts.Token);
+            if (!res.IsSuccess)
+            {
+                Sonner.Error(res.ErrorMessage ?? "Gagal menghapus pertanyaan IBCD.");
+                return;
+            }
+
+            _deleteDialogOpen = false;
+            _deleteTarget = null;
+            Sonner.Success("Pertanyaan IBCD berhasil dihapus atau dinonaktifkan.");
+            await LoadAsync();
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private string GetDialogTitle()
+    {
+        if (_editingId.HasValue)
+        {
+            return _formParentId.HasValue ? "Edit Sub-Pertanyaan IBCD" : "Edit Pertanyaan IBCD";
+        }
+        return _formParentId.HasValue ? "Tambah Sub-Pertanyaan IBCD" : "Tambah Pertanyaan IBCD";
+    }
+
+    private static string GetTypeLabel(IBCDQuestionType type) => type switch
+    {
+        IBCDQuestionType.LongText => "Teks Panjang",
+        IBCDQuestionType.Checkbox => "Checkbox",
+        IBCDQuestionType.Group => "Bullet",
+        _ => type.ToString()
+    };
+
+    private static string GetTypeBadgeClass(IBCDQuestionType type) => type switch
+    {
+        IBCDQuestionType.Group => "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+        IBCDQuestionType.Checkbox => "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
+        _ => "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-200"
+    };
+
+    private static BadgeVariant GetTypeBadgeVariant(IBCDQuestionType type) => type switch
+    {
+        IBCDQuestionType.Group => BadgeVariant.Default,
+        IBCDQuestionType.Checkbox => BadgeVariant.Secondary,
+        _ => BadgeVariant.Outline
+    };
+
+    private string? GetFieldError(string field)
+        => _fieldErrors.TryGetValue(field, out var errors) && errors.Length > 0 ? errors[0] : null;
+
+    private void OnDragStart(Guid id, Guid? parentId)
+    {
+        _draggedId = id;
+        _dragParentId = parentId;
+        _dragOverId = null;
+    }
+
+    private void OnDragEnter(Guid targetId, Guid? targetParentId)
+    {
+        if (_draggedId.HasValue && _dragParentId == targetParentId && _draggedId.Value != targetId)
+        {
+            _dragOverId = targetId;
+        }
+    }
+
+    private void OnDragEnd()
+    {
+        _draggedId = null;
+        _dragParentId = null;
+        _dragOverId = null;
+    }
+
+    private void OnDropRootAsync(Guid targetId)
+    {
+        if (!CanDragReorder || !_draggedId.HasValue || _dragParentId is not null || _draggedId.Value == targetId)
+        {
+            OnDragEnd();
+            return;
+        }
+
+        var oldIndex = _questions.FindIndex(q => q.Id == _draggedId.Value);
+        var newIndex = _questions.FindIndex(q => q.Id == targetId);
+        OnDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var reordered = _questions.ToList();
+        var moved = reordered[oldIndex];
+        reordered.RemoveAt(oldIndex);
+        reordered.Insert(newIndex, moved);
+
+        _pendingReorderIds = reordered.Select(q => q.Id).ToList();
+        _pendingReorderDescription = $"Pindahkan pertanyaan \"{moved.Label}\" ke posisi #{newIndex + 1}?";
+        _reorderDialogOpen = true;
+    }
+
+    private void OnDropSubAsync(IBCDQuestionDto parent, Guid targetId)
+    {
+        if (!CanDragReorder || !_draggedId.HasValue || _dragParentId != parent.Id || _draggedId.Value == targetId)
+        {
+            OnDragEnd();
+            return;
+        }
+
+        var oldIndex = parent.SubQuestions.FindIndex(s => s.Id == _draggedId.Value);
+        var newIndex = parent.SubQuestions.FindIndex(s => s.Id == targetId);
+        OnDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var reordered = parent.SubQuestions.ToList();
+        var moved = reordered[oldIndex];
+        reordered.RemoveAt(oldIndex);
+        reordered.Insert(newIndex, moved);
+
+        var letter = (char)('a' + (newIndex % 26));
+        _pendingReorderIds = reordered.Select(s => s.Id).ToList();
+        _pendingReorderDescription = $"Pindahkan sub-pertanyaan \"{moved.Label}\" ke posisi {letter}. dalam grup \"{parent.Label}\"?";
+        _reorderDialogOpen = true;
+    }
+
+    private void CancelReorder()
+    {
+        _reorderDialogOpen = false;
+        _pendingReorderIds = [];
+        _pendingReorderDescription = string.Empty;
+    }
+
+    private async Task ConfirmReorderAsync()
+    {
+        if (_pendingReorderIds.Count == 0)
+        {
+            CancelReorder();
+            return;
+        }
+
+        _reordering = true;
+        try
+        {
+            var res = await IBCDService.ReorderQuestionsAsync(_pendingReorderIds, _lifetimeCts.Token);
+            if (res.IsSuccess)
+            {
+                Sonner.Success("Urutan pertanyaan diperbarui.");
+                CancelReorder();
+                await LoadAsync();
+            }
+            else
+            {
+                Sonner.Error(res.ErrorMessage ?? "Gagal menyimpan urutan pertanyaan.");
+            }
+        }
+        finally
+        {
+            _reordering = false;
+        }
+    }
+
+    private readonly Dictionary<Guid, string> _inlineSubDrafts = [];
+    private readonly Dictionary<Guid, string> _inlineOptDrafts = [];
+    private string? _editingCellKey;
+    private string _editingCellValue = string.Empty;
+    private Guid? _dragInlineOptQuestionId;
+    private Guid? _draggedInlineOptId;
+    private Guid? _dragOverInlineOptId;
+
+    private static string CellKey(Guid id, string field) => $"{id:N}:{field}";
+
+    private void StartCellEdit(string key, string initialValue)
+    {
+        _editingCellKey = key;
+        _editingCellValue = initialValue;
+    }
+
+    private void CancelCellEdit()
+    {
+        _editingCellKey = null;
+        _editingCellValue = string.Empty;
+    }
+
+    private async Task HandleInlineKeyDownAsync(KeyboardEventArgs e, Func<Task> commitAction)
+    {
+        if (e.Key == "Enter")
+        {
+            await commitAction();
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelCellEdit();
+        }
+    }
+
+    private async Task CommitQuestionLabelAsync(IBCDQuestionDto q)
+    {
+        if (_editingCellKey != CellKey(q.Id, "label")) return;
+        var trimmed = _editingCellValue.Trim();
+        CancelCellEdit();
+
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == q.Label) return;
+        await UpdateSubQuestionInlineAsync(q, trimmed, q.Type, q.IsRequired, q.IsActive);
+    }
+
+    private async Task CommitQuestionDescriptionAsync(IBCDQuestionDto q)
+    {
+        if (_editingCellKey != CellKey(q.Id, "desc")) return;
+        var nextDesc = string.IsNullOrWhiteSpace(_editingCellValue) ? null : _editingCellValue.Trim();
+        CancelCellEdit();
+
+        if (nextDesc == q.Description) return;
+
+        var res = await IBCDService.UpdateQuestionAsync(q.Id, new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = q.FormTemplateId,
+            ParentQuestionId = q.ParentQuestionId,
+            Label = q.Label,
+            Description = nextDesc,
+            Type = q.Type,
+            OrderIndex = q.OrderIndex,
+            IsRequired = q.IsRequired,
+            IsActive = q.IsActive,
+            Options = q.Type == IBCDQuestionType.Checkbox
+                ? q.Options.OrderBy(o => o.OrderIndex)
+                    .Select((o, idx) => new IBCDQuestionOptionUpsertRequest { Id = o.Id, Label = o.Label, OrderIndex = idx + 1, IsActive = o.IsActive })
+                    .ToList()
+                : []
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            Sonner.Success("Deskripsi diperbarui.");
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal memperbarui deskripsi.");
+        }
+    }
+
+    private async Task CommitQuestionTypeAsync(IBCDQuestionDto q, string typeStr, bool allowGroup)
+    {
+        CancelCellEdit();
+        if (!Enum.TryParse<IBCDQuestionType>(typeStr, out var nextType) || nextType == q.Type) return;
+        if (!allowGroup && nextType == IBCDQuestionType.Group) return;
+
+        var options = nextType == IBCDQuestionType.Checkbox && q.Options.Count == 0
+            ? new List<IBCDQuestionOptionUpsertRequest> { new() { Label = "Opsi 1", OrderIndex = 1, IsActive = true } }
+            : q.Options.OrderBy(o => o.OrderIndex)
+                .Select((o, idx) => new IBCDQuestionOptionUpsertRequest { Id = o.Id, Label = o.Label, OrderIndex = idx + 1, IsActive = o.IsActive })
+                .ToList();
+
+        var res = await IBCDService.UpdateQuestionAsync(q.Id, new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = q.FormTemplateId,
+            ParentQuestionId = q.ParentQuestionId,
+            Label = q.Label,
+            Description = q.Description,
+            Type = nextType,
+            OrderIndex = q.OrderIndex,
+            IsRequired = nextType != IBCDQuestionType.Group && q.IsRequired,
+            IsActive = q.IsActive,
+            Options = options
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            Sonner.Success("Tipe pertanyaan diperbarui.");
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal mengubah tipe pertanyaan.");
+        }
+    }
+
+    private async Task CommitOptionLabelAsync(IBCDQuestionDto question, IBCDQuestionOptionDto opt)
+    {
+        if (_editingCellKey != CellKey(opt.Id, "opt")) return;
+        var trimmed = _editingCellValue.Trim();
+        CancelCellEdit();
+
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == opt.Label) return;
+        await SaveInlineOptionsListAsync(
+            question,
+            question.Options.OrderBy(o => o.OrderIndex)
+                .Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+                {
+                    Id = o.Id,
+                    Label = o.Id == opt.Id ? trimmed : o.Label,
+                    OrderIndex = idx + 1,
+                    IsActive = o.IsActive
+                }).ToList());
+    }
+
+    private string GetInlineSubDraft(IBCDQuestionDto sub)
+        => _inlineSubDrafts.TryGetValue(sub.Id, out var draft) ? draft : sub.Label;
+
+    private string GetInlineOptDraft(IBCDQuestionOptionDto opt)
+        => _inlineOptDrafts.TryGetValue(opt.Id, out var draft) ? draft : opt.Label;
+
+    private async Task CommitInlineSubLabelAsync(IBCDQuestionDto sub)
+    {
+        if (!_inlineSubDrafts.TryGetValue(sub.Id, out var draft)) return;
+        var trimmed = draft.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == sub.Label)
+        {
+            _inlineSubDrafts.Remove(sub.Id);
+            return;
+        }
+
+        await UpdateSubQuestionInlineAsync(sub, trimmed, sub.Type, sub.IsRequired, sub.IsActive);
+        _inlineSubDrafts.Remove(sub.Id);
+    }
+
+    private async Task SaveInlineSubTypeAsync(IBCDQuestionDto sub, string typeStr)
+    {
+        if (!Enum.TryParse<IBCDQuestionType>(typeStr, out var nextType) || nextType == sub.Type || nextType == IBCDQuestionType.Group)
+        {
+            return;
+        }
+
+        var options = nextType == IBCDQuestionType.Checkbox && sub.Options.Count == 0
+            ? new List<IBCDQuestionOptionUpsertRequest> { new() { Label = "Opsi 1", OrderIndex = 1, IsActive = true } }
+            : sub.Options.OrderBy(o => o.OrderIndex)
+                .Select((o, idx) => new IBCDQuestionOptionUpsertRequest { Id = o.Id, Label = o.Label, OrderIndex = idx + 1, IsActive = o.IsActive })
+                .ToList();
+
+        var res = await IBCDService.UpdateQuestionAsync(sub.Id, new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = sub.FormTemplateId,
+            ParentQuestionId = sub.ParentQuestionId,
+            Label = sub.Label,
+            Description = sub.Description,
+            Type = nextType,
+            OrderIndex = sub.OrderIndex,
+            IsRequired = sub.IsRequired,
+            IsActive = sub.IsActive,
+            Options = options
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            Sonner.Success("Tipe sub-pertanyaan diperbarui.");
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal mengubah tipe sub-pertanyaan.");
+        }
+    }
+
+    private Task SaveInlineSubRequiredAsync(IBCDQuestionDto sub, bool required)
+        => UpdateSubQuestionInlineAsync(sub, sub.Label, sub.Type, required, sub.IsActive);
+
+    private Task SaveInlineSubActiveAsync(IBCDQuestionDto sub, bool active)
+        => UpdateSubQuestionInlineAsync(sub, sub.Label, sub.Type, sub.IsRequired, active);
+
+    private async Task UpdateSubQuestionInlineAsync(
+        IBCDQuestionDto sub,
+        string label,
+        IBCDQuestionType type,
+        bool isRequired,
+        bool isActive)
+    {
+        var res = await IBCDService.UpdateQuestionAsync(sub.Id, new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = sub.FormTemplateId,
+            ParentQuestionId = sub.ParentQuestionId,
+            Label = label,
+            Description = sub.Description,
+            Type = type,
+            OrderIndex = sub.OrderIndex,
+            IsRequired = isRequired,
+            IsActive = isActive,
+            Options = type == IBCDQuestionType.Checkbox
+                ? sub.Options.OrderBy(o => o.OrderIndex)
+                    .Select((o, idx) => new IBCDQuestionOptionUpsertRequest { Id = o.Id, Label = o.Label, OrderIndex = idx + 1, IsActive = o.IsActive })
+                    .ToList()
+                : []
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal memperbarui sub-pertanyaan.");
+        }
+    }
+
+    private async Task AddInlineSubQuestionAsync(IBCDQuestionDto parent)
+    {
+        var nextOrder = parent.SubQuestions.Count > 0 ? parent.SubQuestions.Max(s => s.OrderIndex) + 1 : 1;
+        var res = await IBCDService.CreateQuestionAsync(new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = parent.FormTemplateId,
+            ParentQuestionId = parent.Id,
+            Label = $"Sub-pertanyaan {(char)('a' + ((nextOrder - 1) % 26))}",
+            Type = IBCDQuestionType.LongText,
+            OrderIndex = nextOrder,
+            IsRequired = true,
+            IsActive = true
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            Sonner.Success("Sub-pertanyaan ditambahkan.");
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal menambah sub-pertanyaan.");
+        }
+    }
+
+    private async Task CommitInlineOptionLabelAsync(IBCDQuestionDto question, IBCDQuestionOptionDto opt)
+    {
+        if (!_inlineOptDrafts.TryGetValue(opt.Id, out var draft)) return;
+        var trimmed = draft.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed == opt.Label)
+        {
+            _inlineOptDrafts.Remove(opt.Id);
+            return;
+        }
+
+        await SaveInlineOptionsListAsync(
+            question,
+            question.Options.OrderBy(o => o.OrderIndex)
+                .Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+                {
+                    Id = o.Id,
+                    Label = o.Id == opt.Id ? trimmed : o.Label,
+                    OrderIndex = idx + 1,
+                    IsActive = o.IsActive
+                }).ToList());
+        _inlineOptDrafts.Remove(opt.Id);
+    }
+
+    private Task SaveInlineOptionActiveAsync(IBCDQuestionDto question, IBCDQuestionOptionDto opt, bool active)
+        => SaveInlineOptionsListAsync(
+            question,
+            question.Options.OrderBy(o => o.OrderIndex)
+                .Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+                {
+                    Id = o.Id,
+                    Label = o.Label,
+                    OrderIndex = idx + 1,
+                    IsActive = o.Id == opt.Id ? active : o.IsActive
+                }).ToList());
+
+    private Task AddInlineOptionAsync(IBCDQuestionDto question)
+    {
+        var opts = question.Options.OrderBy(o => o.OrderIndex)
+            .Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+            {
+                Id = o.Id,
+                Label = o.Label,
+                OrderIndex = idx + 1,
+                IsActive = o.IsActive
+            }).ToList();
+
+        opts.Add(new IBCDQuestionOptionUpsertRequest
+        {
+            Label = $"Opsi {opts.Count + 1}",
+            OrderIndex = opts.Count + 1,
+            IsActive = true
+        });
+
+        return SaveInlineOptionsListAsync(question, opts);
+    }
+
+    private void OnInlineOptDragStart(Guid questionId, Guid optId)
+    {
+        _dragInlineOptQuestionId = questionId;
+        _draggedInlineOptId = optId;
+        _dragOverInlineOptId = null;
+    }
+
+    private void OnInlineOptDragEnter(Guid questionId, Guid targetOptId)
+    {
+        if (_dragInlineOptQuestionId == questionId && _draggedInlineOptId.HasValue && _draggedInlineOptId.Value != targetOptId)
+        {
+            _dragOverInlineOptId = targetOptId;
+        }
+    }
+
+    private void OnInlineOptDragEnd()
+    {
+        _dragInlineOptQuestionId = null;
+        _draggedInlineOptId = null;
+        _dragOverInlineOptId = null;
+    }
+
+    private async Task OnInlineOptDrop(IBCDQuestionDto question, Guid targetOptId)
+    {
+        if (_dragInlineOptQuestionId != question.Id || !_draggedInlineOptId.HasValue || _draggedInlineOptId.Value == targetOptId)
+        {
+            OnInlineOptDragEnd();
+            return;
+        }
+
+        var ordered = question.Options.OrderBy(o => o.OrderIndex).ToList();
+        var oldIndex = ordered.FindIndex(o => o.Id == _draggedInlineOptId.Value);
+        var newIndex = ordered.FindIndex(o => o.Id == targetOptId);
+        OnInlineOptDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var moved = ordered[oldIndex];
+        ordered.RemoveAt(oldIndex);
+        ordered.Insert(newIndex, moved);
+
+        await SaveInlineOptionsListAsync(
+            question,
+            ordered.Select((o, idx) => new IBCDQuestionOptionUpsertRequest
+            {
+                Id = o.Id,
+                Label = o.Label,
+                OrderIndex = idx + 1,
+                IsActive = o.IsActive
+            }).ToList());
+    }
+
+    private async Task SaveInlineOptionsListAsync(IBCDQuestionDto question, List<IBCDQuestionOptionUpsertRequest> options)
+    {
+        var res = await IBCDService.UpdateQuestionAsync(question.Id, new IBCDQuestionUpsertRequest
+        {
+            FormTemplateId = question.FormTemplateId,
+            ParentQuestionId = question.ParentQuestionId,
+            Label = question.Label,
+            Description = question.Description,
+            Type = question.Type,
+            OrderIndex = question.OrderIndex,
+            IsRequired = question.IsRequired,
+            IsActive = question.IsActive,
+            Options = options
+        }, _lifetimeCts.Token);
+
+        if (res.IsSuccess)
+        {
+            Sonner.Success("Opsi checkbox diperbarui.");
+            await LoadAsync();
+        }
+        else
+        {
+            Sonner.Error(res.ErrorMessage ?? "Gagal memperbarui opsi checkbox.");
+        }
+    }
+
+    private void TogglePreviewMode()
+    {
+        _previewMode = !_previewMode;
+    }
+
+    private void ResetPreviewAnswers()
+    {
+        _previewTextValues.Clear();
+        _previewSelectedOptions.Clear();
+    }
+
+    private string GetPreviewText(Guid questionId)
+        => _previewTextValues.TryGetValue(questionId, out var val) ? val : string.Empty;
+
+    private bool IsPreviewOptionChecked(Guid questionId, Guid optionId)
+        => _previewSelectedOptions.TryGetValue(questionId, out var set) && set.Contains(optionId);
+
+    private void TogglePreviewOption(Guid questionId, Guid optionId, bool isChecked)
+    {
+        if (!_previewSelectedOptions.TryGetValue(questionId, out var set))
+        {
+            set = [];
+            _previewSelectedOptions[questionId] = set;
+        }
+
+        if (isChecked) set.Add(optionId);
+        else set.Remove(optionId);
+    }
+
+    public void Dispose()
+    {
+        _searchDebounce?.Cancel();
+        _searchDebounce?.Dispose();
+        _lifetimeCts.Cancel();
+        _lifetimeCts.Dispose();
+    }
+}

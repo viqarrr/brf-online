@@ -72,32 +72,47 @@
                         </Field>
 
                         <Field Label="Jenis Kebutuhan" Error="@Err("requestType")">
-                            <Select Value="@_model.RequestType" ValueChanged="@(v => { _model.RequestType = v; MarkDirty(); })">
-                                <option value="">Pilih jenis kebutuhan...</option>
-                                @foreach (var rt in _lookups.RequestTypes)
-                                {
-                                    <option @key="rt" value="@rt">@rt</option>
-                                }
+                            <Select UseCustomSelect="true" Value="@_model.RequestType" ValueChanged="@(v => { _model.RequestType = v; MarkDirty(); })">
+                                <SelectTrigger>
+                                    <span class="truncate">@(string.IsNullOrEmpty(_model.RequestType) ? "Pilih jenis kebutuhan..." : _model.RequestType)</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih jenis kebutuhan...</SelectItem>
+                                    @foreach (var rt in _lookups.RequestTypes)
+                                    {
+                                        <SelectItem @key="rt" Value="@rt">@rt</SelectItem>
+                                    }
+                                </SelectContent>
                             </Select>
                         </Field>
 
                         <Field Label="Fungsi / Departemen User" Error="@Err("department")">
-                            <Select Value="@_model.Department" ValueChanged="@(v => { _model.Department = v; MarkDirty(); })">
-                                <option value="">Pilih departemen...</option>
-                                @foreach (var dept in _lookups.Departments)
-                                {
-                                    <option @key="dept.Id" value="@dept.Id">@dept.Name</option>
-                                }
+                            <Select UseCustomSelect="true" Value="@_model.Department" ValueChanged="@(v => { _model.Department = v; MarkDirty(); })">
+                                <SelectTrigger>
+                                    <span class="truncate">@(_lookups.Departments.FirstOrDefault(d => d.Id == _model.Department)?.Name ?? "Pilih departemen...")</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih departemen...</SelectItem>
+                                    @foreach (var dept in _lookups.Departments)
+                                    {
+                                        <SelectItem @key="dept.Id" Value="@dept.Id">@dept.Name</SelectItem>
+                                    }
+                                </SelectContent>
                             </Select>
                         </Field>
 
                         <Field Label="Fasilitator Business Solution" Error="@Err("facilitator")">
-                            <Select Value="@_model.Facilitator" ValueChanged="@(v => { _model.Facilitator = string.IsNullOrEmpty(v) ? null : v; MarkDirty(); })">
-                                <option value="">Pilih fasilitator...</option>
-                                @foreach (var fac in _lookups.Facilitators)
-                                {
-                                    <option @key="fac.Name" value="@fac.Name">@fac.Name</option>
-                                }
+                            <Select UseCustomSelect="true" Value="@_model.Facilitator" ValueChanged="@(v => { _model.Facilitator = string.IsNullOrEmpty(v) ? null : v; MarkDirty(); })">
+                                <SelectTrigger>
+                                    <span class="truncate">@(string.IsNullOrEmpty(_model.Facilitator) ? "Pilih fasilitator..." : _model.Facilitator)</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih fasilitator...</SelectItem>
+                                    @foreach (var fac in _lookups.Facilitators)
+                                    {
+                                        <SelectItem @key="fac.Name" Value="@fac.Name">@fac.Name</SelectItem>
+                                    }
+                                </SelectContent>
                             </Select>
                         </Field>
 
@@ -150,13 +165,19 @@
                                             OnChanged="MarkDirty" />
 
                         <Field Label="Jumlah Pengguna Solusi" Error="@Err("crossFunction.userCountRange")">
-                            <Select Value="@_model.CrossFunction.UserCountRange"
+                            <Select UseCustomSelect="true"
+                                    Value="@_model.CrossFunction.UserCountRange"
                                     ValueChanged="@(v => { _model.CrossFunction.UserCountRange = v; MarkDirty(); })">
-                                <option value="">Pilih rentang jumlah pengguna...</option>
-                                @foreach (var rng in _lookups.UserCountRanges)
-                                {
-                                    <option @key="rng" value="@rng">@rng</option>
-                                }
+                                <SelectTrigger>
+                                    <span class="truncate">@(string.IsNullOrEmpty(_model.CrossFunction.UserCountRange) ? "Pilih rentang jumlah pengguna..." : _model.CrossFunction.UserCountRange)</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih rentang jumlah pengguna...</SelectItem>
+                                    @foreach (var rng in _lookups.UserCountRanges)
+                                    {
+                                        <SelectItem @key="rng" Value="@rng">@rng</SelectItem>
+                                    }
+                                </SelectContent>
                             </Select>
                         </Field>
                     </div>
@@ -166,24 +187,36 @@
                     <!-- Langkah 6: Estimasi Pelaksanaan & Komentar -->
                     <div class="grid gap-4 md:grid-cols-2">
                         <Field Label="Usulan Target Quarter" Error="@Err("estimation.targetQuarter")">
-                            <Select Value="@(_model.Estimation.TargetQuarter?.ToString())"
+                            <Select UseCustomSelect="true"
+                                    Value="@(_model.Estimation.TargetQuarter?.ToString())"
                                     ValueChanged="OnQuarterChanged">
-                                <option value="">Pilih quarter...</option>
-                                <option value="1">Q1</option>
-                                <option value="2">Q2</option>
-                                <option value="3">Q3</option>
-                                <option value="4">Q4</option>
+                                <SelectTrigger>
+                                    <span class="truncate">@(_model.Estimation.TargetQuarter is int q ? $"Q{q}" : "Pilih quarter...")</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih quarter...</SelectItem>
+                                    <SelectItem Value="1">Q1</SelectItem>
+                                    <SelectItem Value="2">Q2</SelectItem>
+                                    <SelectItem Value="3">Q3</SelectItem>
+                                    <SelectItem Value="4">Q4</SelectItem>
+                                </SelectContent>
                             </Select>
                         </Field>
 
                         <Field Label="Usulan Target Tahun" Error="@Err("estimation.targetYear")">
-                            <Select Value="@(_model.Estimation.TargetYear?.ToString())"
+                            <Select UseCustomSelect="true"
+                                    Value="@(_model.Estimation.TargetYear?.ToString())"
                                     ValueChanged="OnTargetYearChanged">
-                                <option value="">Pilih tahun...</option>
-                                @foreach (var y in TargetYears)
-                                {
-                                    <option @key="y" value="@y">@y</option>
-                                }
+                                <SelectTrigger>
+                                    <span class="truncate">@(_model.Estimation.TargetYear?.ToString() ?? "Pilih tahun...")</span>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem Value="">Pilih tahun...</SelectItem>
+                                    @foreach (var y in TargetYears)
+                                    {
+                                        <SelectItem @key="y" Value="@y.ToString()">@y</SelectItem>
+                                    }
+                                </SelectContent>
                             </Select>
                         </Field>
 

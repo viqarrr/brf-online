@@ -29,13 +29,19 @@
                Description="*Menampilkan pegawai HRIS dengan level minimal Manager."
                Error="@(ErrorFor("description.owner.name") ?? ErrorFor("description.owner.level"))"
                Class="md:col-span-2">
-            <Select Value="@SelectedOwnerId"
+            <Select UseCustomSelect="true"
+                    Value="@SelectedOwnerId"
                     ValueChanged="v => SelectedOwnerIdChanged.InvokeAsync(string.IsNullOrEmpty(v) ? null : v)">
-                <option value="">Pilih Penanggung Jawab dari HRIS...</option>
-                @foreach (var emp in OwnerEmployees)
-                {
-                    <option @key="emp.Id" value="@emp.Id">@emp.Name — NIP @emp.Nip (@emp.PositionTitle)</option>
-                }
+                <SelectTrigger>
+                    <span class="truncate">@(_selectedOwner is not null ? $"{_selectedOwner.Name} — NIP {_selectedOwner.Nip} ({_selectedOwner.PositionTitle})" : "Pilih Penanggung Jawab dari HRIS...")</span>
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem Value="">Pilih Penanggung Jawab dari HRIS...</SelectItem>
+                    @foreach (var emp in OwnerEmployees)
+                    {
+                        <SelectItem @key="emp.Id" Value="@emp.Id">@emp.Name — NIP @emp.Nip (@emp.PositionTitle)</SelectItem>
+                    }
+                </SelectContent>
             </Select>
             @if (_selectedOwner is not null)
             {
@@ -60,13 +66,19 @@
                Required="true"
                Error="@ErrorFor("description.pic.name")"
                Class="md:col-span-3">
-            <Select Value="@SelectedPicId"
+            <Select UseCustomSelect="true"
+                    Value="@SelectedPicId"
                     ValueChanged="v => SelectedPicIdChanged.InvokeAsync(string.IsNullOrEmpty(v) ? null : v)">
-                <option value="">Pilih PIC dari HRIS...</option>
-                @foreach (var emp in Lookups.HrisEmployees)
-                {
-                    <option @key="emp.Id" value="@emp.Id">@emp.Name — NIP @emp.Nip (@emp.PositionTitle)</option>
-                }
+                <SelectTrigger>
+                    <span class="truncate">@(_selectedPic is not null ? $"{_selectedPic.Name} — NIP {_selectedPic.Nip} ({_selectedPic.PositionTitle})" : "Pilih PIC dari HRIS...")</span>
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem Value="">Pilih PIC dari HRIS...</SelectItem>
+                    @foreach (var emp in Lookups.HrisEmployees)
+                    {
+                        <SelectItem @key="emp.Id" Value="@emp.Id">@emp.Name — NIP @emp.Nip (@emp.PositionTitle)</SelectItem>
+                    }
+                </SelectContent>
             </Select>
             @if (_selectedPic is not null)
             {
@@ -129,23 +141,35 @@
 
     <div class="grid gap-4 md:grid-cols-2">
         <Field Label="Scope Sistem" Error="@ErrorFor("description.systemScope")">
-            <Select Value="@Model.Description.SystemScope"
+            <Select UseCustomSelect="true"
+                    Value="@Model.Description.SystemScope"
                     ValueChanged="@(v => { Model.Description.SystemScope = v; OnChanged.InvokeAsync(); })">
-                <option value="">Pilih scope sistem...</option>
-                @foreach (var sc in Lookups.SystemScopes)
-                {
-                    <option @key="sc" value="@sc">@sc</option>
-                }
+                <SelectTrigger>
+                    <span class="truncate">@(string.IsNullOrEmpty(Model.Description.SystemScope) ? "Pilih scope sistem..." : Model.Description.SystemScope)</span>
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem Value="">Pilih scope sistem...</SelectItem>
+                    @foreach (var sc in Lookups.SystemScopes)
+                    {
+                        <SelectItem @key="sc" Value="@sc">@sc</SelectItem>
+                    }
+                </SelectContent>
             </Select>
         </Field>
         <Field Label="Frekuensi Penggunaan Sistem" Error="@ErrorFor("description.usageFrequency")">
-            <Select Value="@Model.Description.UsageFrequency"
+            <Select UseCustomSelect="true"
+                    Value="@Model.Description.UsageFrequency"
                     ValueChanged="@(v => { Model.Description.UsageFrequency = v; OnChanged.InvokeAsync(); })">
-                <option value="">Pilih frekuensi...</option>
-                @foreach (var fr in Lookups.UsageFrequencies)
-                {
-                    <option @key="fr" value="@fr">@fr</option>
-                }
+                <SelectTrigger>
+                    <span class="truncate">@(string.IsNullOrEmpty(Model.Description.UsageFrequency) ? "Pilih frekuensi..." : Model.Description.UsageFrequency)</span>
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem Value="">Pilih frekuensi...</SelectItem>
+                    @foreach (var fr in Lookups.UsageFrequencies)
+                    {
+                        <SelectItem @key="fr" Value="@fr">@fr</SelectItem>
+                    }
+                </SelectContent>
             </Select>
         </Field>
     </div>

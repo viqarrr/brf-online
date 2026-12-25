@@ -4,7 +4,7 @@ public class Users
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string FullName { get; set; }
-    public string? Description { get; set; } = string.Empty;
+    public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
 
     public required Guid RoleId { get; set; }
@@ -12,6 +12,7 @@ public class Users
 
     public Roles? Role { get; set; }
     public Departements? Department { get; set; }
+    public UsersAuth? Auth { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

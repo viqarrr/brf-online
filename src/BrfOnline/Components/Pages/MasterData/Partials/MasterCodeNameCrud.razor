@@ -20,10 +20,15 @@
                     <Input Value="@(_query.Search ?? "")" ValueChanged="OnSearchChanged"
                            Placeholder="@($"Cari kode, nama, atau deskripsi {EntityName.ToLowerInvariant()}...")" />
                 </div>
-                <Select Value="@_statusFilter" ValueChanged="OnStatusChanged">
-                    <option value="">Semua Status</option>
-                    <option value="true">Aktif</option>
-                    <option value="false">Nonaktif</option>
+                <Select UseCustomSelect="true" Value="@_statusFilter" ValueChanged="OnStatusChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_statusFilter switch { "true" => "Aktif", "false" => "Nonaktif", _ => "Semua Status" })</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Status</SelectItem>
+                        <SelectItem Value="true">Aktif</SelectItem>
+                        <SelectItem Value="false">Nonaktif</SelectItem>
+                    </SelectContent>
                 </Select>
             </div>
         </CardContent>

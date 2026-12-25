@@ -23,6 +23,7 @@ public static class AppRoutes
     public const string MasterDataDepartments = "/masterdata/departments";
     public const string MasterDataRoles = "/masterdata/roles";
     public const string MasterDataTimelines = "/masterdata/timelines";
+    public const string MasterDataIbcdQuestions = "/masterdata/ibcd-questions";
 
     public const string Forbidden = "/403";
     public const string NotFound = "/not-found";
@@ -64,4 +65,5 @@ public static class AppRoutes
     public const string ApiMasterData = "api/masterdata";
     public const string ApiRatePriorities = "api/rate-priorities";
     public const string ApiAnnouncements = "api/announcements";
+    public const string ApiIbcd = "api/ibcd";
 }

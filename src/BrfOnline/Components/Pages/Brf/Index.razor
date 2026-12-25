@@ -34,28 +34,43 @@
                            Placeholder="Cari nomor dokumen, usulan, atau pengisi..." />
                 </div>
 
-                <Select Value="@_statusFilter" ValueChanged="OnStatusChanged">
-                    <option value="">Semua Status</option>
-                    @foreach (var st in StatusValues)
-                    {
-                        <option @key="st" value="@st.ToString()">@st.ToString()</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_statusFilter" ValueChanged="OnStatusChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(string.IsNullOrEmpty(_statusFilter) ? "Semua Status" : _statusFilter)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Status</SelectItem>
+                        @foreach (var st in StatusValues)
+                        {
+                            <SelectItem @key="st" Value="@st.ToString()">@st.ToString()</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_query.DepartmentId" ValueChanged="OnDepartmentChanged">
-                    <option value="">Semua Departemen</option>
-                    @foreach (var dept in _lookups.Departments)
-                    {
-                        <option @key="dept.Id" value="@dept.Id">@dept.Name</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_query.DepartmentId" ValueChanged="OnDepartmentChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_lookups.Departments.FirstOrDefault(d => d.Id == _query.DepartmentId)?.Name ?? "Semua Departemen")</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Departemen</SelectItem>
+                        @foreach (var dept in _lookups.Departments)
+                        {
+                            <SelectItem @key="dept.Id" Value="@dept.Id">@dept.Name</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_query.RequestType" ValueChanged="OnRequestTypeChanged">
-                    <option value="">Semua Jenis</option>
-                    @foreach (var rt in _lookups.RequestTypes)
-                    {
-                        <option @key="rt" value="@rt">@rt</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_query.RequestType" ValueChanged="OnRequestTypeChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(string.IsNullOrEmpty(_query.RequestType) ? "Semua Jenis" : _query.RequestType)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Jenis</SelectItem>
+                        @foreach (var rt in _lookups.RequestTypes)
+                        {
+                            <SelectItem @key="rt" Value="@rt">@rt</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
             </div>
         </CardContent>

@@ -145,6 +145,8 @@ AppRoutes.BrfList), new("Detail BRF")];
     private static readonly IReadOnlyList<Crumb> MasterDataDepartmentsCrumb = [new("Beranda", AppRoutes.Home), new("Master Data", AppRoutes.MasterData), new("Departemen")];
     private static readonly IReadOnlyList<Crumb> MasterDataRolesCrumb = [new("Beranda", AppRoutes.Home), new("Master Data",
 AppRoutes.MasterData), new("Roles")];
+    private static readonly IReadOnlyList<Crumb> MasterDataTimelinesCrumb = [new("Beranda", AppRoutes.Home), new("Master Data", AppRoutes.MasterData), new("Timeline")];
+    private static readonly IReadOnlyList<Crumb> MasterDataIbcdQuestionsCrumb = [new("Beranda", AppRoutes.Home), new("Master Data", AppRoutes.MasterData), new("Pertanyaan IBCD")];
 
     private IReadOnlyList<Crumb> _breadcrumbs = DashboardCrumb;
 
@@ -190,6 +192,10 @@ StringComparison.OrdinalIgnoreCase))
             return MasterDataDepartmentsCrumb;
         if (path.Equals("masterdata/roles", StringComparison.OrdinalIgnoreCase))
             return MasterDataRolesCrumb;
+        if (path.Equals("masterdata/timelines", StringComparison.OrdinalIgnoreCase))
+            return MasterDataTimelinesCrumb;
+        if (path.Equals("masterdata/ibcd-questions", StringComparison.OrdinalIgnoreCase))
+            return MasterDataIbcdQuestionsCrumb;
 
         return [new("Beranda", "/"), new(path)];
     }

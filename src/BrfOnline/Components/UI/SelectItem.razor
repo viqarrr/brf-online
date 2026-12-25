@@ -1,14 +1,20 @@
 @namespace BrfOnline.Components.UI
 
 <button type="button"
-        class="relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-accent data-[selected]:text-accent-foreground"
+        class="relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 data-[selected=true]:bg-accent/60 data-[selected=true]:font-medium data-[selected=true]:text-accent-foreground"
         role="option"
         aria-selected="@(IsSelected.ToString().ToLowerInvariant())"
-        data-selected="@IsSelected"
+        data-selected="@(IsSelected ? "true" : null)"
         disabled="@Disabled"
         @onclick="HandleClick"
         @attributes="AdditionalAttributes">
-    @ChildContent
+    <span class="truncate">@ChildContent</span>
+    @if (IsSelected)
+    {
+        <span class="absolute right-2 flex h-4 w-4 items-center justify-center">
+            <Blazicon Svg="Lucide.Check" class="h-3.5 w-3.5" />
+        </span>
+    }
 </button>
 
 @code {

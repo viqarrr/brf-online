@@ -32,26 +32,41 @@
                            Placeholder="Cari nama lengkap atau email..." />
                 </div>
 
-                <Select Value="@_roleFilter" ValueChanged="OnRoleFilterChanged">
-                    <option value="">Semua Role</option>
-                    @foreach (var role in _roles)
-                    {
-                        <option @key="role.Id" value="@role.Id.ToString()">@role.Name</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_roleFilter" ValueChanged="OnRoleFilterChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_roles.FirstOrDefault(r => r.Id.ToString() == _roleFilter)?.Name ?? "Semua Role")</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Role</SelectItem>
+                        @foreach (var role in _roles)
+                        {
+                            <SelectItem @key="role.Id" Value="@role.Id.ToString()">@role.Name</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_departmentFilter" ValueChanged="OnDepartmentFilterChanged">
-                    <option value="">Semua Departemen</option>
-                    @foreach (var dept in _departments)
-                    {
-                        <option @key="dept.Id" value="@dept.Id.ToString()">@dept.Name</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_departmentFilter" ValueChanged="OnDepartmentFilterChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_departments.FirstOrDefault(d => d.Id.ToString() == _departmentFilter)?.Name ?? "Semua Departemen")</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Departemen</SelectItem>
+                        @foreach (var dept in _departments)
+                        {
+                            <SelectItem @key="dept.Id" Value="@dept.Id.ToString()">@dept.Name</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
-                <Select Value="@_statusFilter" ValueChanged="OnStatusFilterChanged">
-                    <option value="">Semua Status</option>
-                    <option value="true">Aktif</option>
-                    <option value="false">Nonaktif</option>
+                <Select UseCustomSelect="true" Value="@_statusFilter" ValueChanged="OnStatusFilterChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_statusFilter switch { "true" => "Aktif", "false" => "Nonaktif", _ => "Semua Status" })</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Status</SelectItem>
+                        <SelectItem Value="true">Aktif</SelectItem>
+                        <SelectItem Value="false">Nonaktif</SelectItem>
+                    </SelectContent>
                 </Select>
             </div>
         </CardContent>
@@ -202,22 +217,32 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <Field Label="Role" Required="true" Error="@GetFieldError("roleId")">
-                    <Select Value="@_formRoleId" ValueChanged="v => _formRoleId = v">
-                        <option value="">Pilih role...</option>
-                        @foreach (var role in _roles)
-                        {
-                            <option @key="role.Id" value="@role.Id.ToString()">@role.Name</option>
-                        }
+                    <Select UseCustomSelect="true" Value="@_formRoleId" ValueChanged="v => _formRoleId = v">
+                        <SelectTrigger>
+                            <span class="truncate">@(_roles.FirstOrDefault(r => r.Id.ToString() == _formRoleId)?.Name ?? "Pilih role...")</span>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem Value="">Pilih role...</SelectItem>
+                            @foreach (var role in _roles)
+                            {
+                                <SelectItem @key="role.Id" Value="@role.Id.ToString()">@role.Name</SelectItem>
+                            }
+                        </SelectContent>
                     </Select>
                 </Field>
 
                 <Field Label="Departemen" Required="true" Error="@GetFieldError("departmentId")">
-                    <Select Value="@_formDepartmentId" ValueChanged="v => _formDepartmentId = v">
-                        <option value="">Pilih departemen...</option>
-                        @foreach (var dept in _departments)
-                        {
-                            <option @key="dept.Id" value="@dept.Id.ToString()">@dept.Name</option>
-                        }
+                    <Select UseCustomSelect="true" Value="@_formDepartmentId" ValueChanged="v => _formDepartmentId = v">
+                        <SelectTrigger>
+                            <span class="truncate">@(_departments.FirstOrDefault(d => d.Id.ToString() == _formDepartmentId)?.Name ?? "Pilih departemen...")</span>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem Value="">Pilih departemen...</SelectItem>
+                            @foreach (var dept in _departments)
+                            {
+                                <SelectItem @key="dept.Id" Value="@dept.Id.ToString()">@dept.Name</SelectItem>
+                            }
+                        </SelectContent>
                     </Select>
                 </Field>
             </div>

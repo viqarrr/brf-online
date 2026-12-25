@@ -75,13 +75,30 @@
         }
         else
         {
+            <p class="text-xs text-muted-foreground">
+                Seret ikon titik enam (<span class="font-medium text-foreground">⋮⋮</span>) untuk mengurutkan kriteria, lalu klik <strong>Simpan Perubahan</strong>.
+            </p>
+
             <div class="space-y-4">
                 @foreach (var item in _criteria)
                 {
-                    <Card @key="item.Id">
+                    var isDragging = _draggedCriterionId == item.Id;
+                    var isDropTarget = _dragOverCriterionId == item.Id && _draggedCriterionId != item.Id;
+                    <div @key="item.Id"
+                         draggable="true"
+                         @ondragstart="@(() => OnCriterionDragStart(item.Id))"
+                         @ondragover:preventDefault
+                         @ondragenter="@(() => OnCriterionDragEnter(item.Id))"
+                         @ondrop="@(() => OnCriterionDrop(item.Id))"
+                         @ondragend="OnCriterionDragEnd"
+                         class="@($"dnd-item rounded-xl {(isDragging ? "dnd-dragging" : "")} {(isDropTarget ? "dnd-over" : "")}")">
+                    <Card>
                         <CardHeader Class="pb-3">
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div class="flex items-center gap-2">
+                                    <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan">
+                                        <Blazicon Svg="Lucide.GripVertical" class="h-4 w-4" />
+                                    </span>
                                     <Badge Variant="BadgeVariant.Outline" Class="px-2 py-0.5 text-[11px]">@item.Code</Badge>
                                     <CardTitle Class="text-base">@item.Name</CardTitle>
                                     @if (!item.IsActive)
@@ -89,7 +106,7 @@
                                         <Badge Variant="BadgeVariant.Secondary" Class="px-2 py-0.5 text-[11px]">Nonaktif</Badge>
                                     }
                                 </div>
-                                <div class="flex items-center gap-3">
+                                <div class="flex items-center gap-2 sm:gap-3">
                                     <div class="flex items-center gap-2">
                                         <Switch @bind-Checked="item.IsActive" />
                                         <span class="text-sm">Aktif</span>
@@ -97,6 +114,19 @@
                                     <Button Variant="ButtonVariant.Outline" Size="ButtonSize.Sm" OnClick="() => OpenLevelEditor(item)">
                                         Atur Level (@item.Levels.Count)
                                     </Button>
+                                    <Tooltip>
+                                        <Trigger>
+                                            <Button Variant="ButtonVariant.Ghost"
+                                                    Size="ButtonSize.Icon"
+                                                    Class="h-8 w-8 text-destructive hover:text-destructive"
+                                                    Disabled="@(_criteria.Count <= 1)"
+                                                    aria-label="Hapus kriteria"
+                                                    OnClick="@(() => ConfirmDeleteCriterion(item))">
+                                                <Blazicon Svg="Lucide.Trash" class="h-4 w-4" />
+                                            </Button>
+                                        </Trigger>
+                                        <Content><span class="whitespace-nowrap text-xs">Hapus Kriteria</span></Content>
+                                    </Tooltip>
                                 </div>
                             </div>
                         </CardHeader>
@@ -104,18 +134,13 @@
                             <Field Label="Kode" Class="sm:col-span-2">
                                 <Input Value="@item.Code" ValueChanged="@(v => item.Code = v)" />
                             </Field>
-                            <Field Label="Nama Kriteria" Class="sm:col-span-4">
+                            <Field Label="Nama Kriteria" Class="sm:col-span-6">
                                 <Input Value="@item.Name" ValueChanged="@(v => item.Name = v)" />
                             </Field>
-                            <Field Label="Bobot (%)" Class="sm:col-span-2">
+                            <Field Label="Bobot (%)" Class="sm:col-span-4">
                                 <Input Type="number"
                                        Value="@item.Weight.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
                                        ValueChanged="@(v => OnWeightChanged(item, v))" />
-                            </Field>
-                            <Field Label="Urutan" Class="sm:col-span-2">
-                                <Input Type="number"
-                                       Value="@item.SortOrder.ToString()"
-                                       ValueChanged="@(v => OnSortOrderChanged(item, v))" />
                             </Field>
                             <Field Label="Deskripsi" Class="sm:col-span-12">
                                 <Input Value="@(item.Description ?? "")"
@@ -124,6 +149,7 @@
                             </Field>
                         </CardContent>
                     </Card>
+                    </div>
                 }
             </div>
         }
@@ -141,25 +167,69 @@
             <div class="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
                 @foreach (var lvl in _editingCriterion.Levels)
                 {
-                    <div @key="lvl.Value" class="grid gap-2 rounded-md border p-3 sm:grid-cols-12">
-                        <div class="flex items-center font-mono text-sm font-bold sm:col-span-1">
+                    <div @key="lvl.Value" class="grid items-end gap-2 rounded-md border p-3 sm:grid-cols-12">
+                        <div class="flex h-10 items-center font-mono text-sm font-bold sm:col-span-1">
                             @lvl.Value
                         </div>
                         <Field Label="Label" Class="sm:col-span-4">
                             <Input Value="@lvl.Label" ValueChanged="@(v => lvl.Label = v)" />
                         </Field>
-                        <Field Label="Deskripsi" Class="sm:col-span-7">
+                        <Field Label="Deskripsi" Class="sm:col-span-6">
                             <Input Value="@(lvl.Description ?? "")" ValueChanged="@(v => lvl.Description = v)" />
                         </Field>
+                        <div class="flex h-10 items-center justify-end sm:col-span-1">
+                            <Button Variant="ButtonVariant.Ghost"
+                                    Size="ButtonSize.Icon"
+                                    Class="h-8 w-8 text-destructive hover:text-destructive"
+                                    Disabled="@(_editingCriterion.Levels.Count <= 1)"
+                                    aria-label="Hapus level"
+                                    OnClick="@(() => RemoveLevel(_editingCriterion, lvl))">
+                                <Blazicon Svg="Lucide.Trash" class="h-4 w-4" />
+                            </Button>
+                        </div>
                     </div>
                 }
             </div>
         }
-        <DialogFooter>
+        <DialogFooter Class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+            <Button Variant="ButtonVariant.Outline" Class="gap-1.5" OnClick="AddLevel">
+                <Blazicon Svg="Lucide.Plus" class="h-4 w-4" />
+                <span>Tambah Level</span>
+            </Button>
             <Button OnClick="() => _levelDialogOpen = false">Selesai</Button>
         </DialogFooter>
     </DialogContent>
 </Dialog>
+
+<AlertDialog @bind-IsOpen="_deleteDialogOpen">
+    <AlertDialogContent>
+        <AlertDialogHeader>
+            <AlertDialogTitle>Hapus Kriteria?</AlertDialogTitle>
+            <AlertDialogDescription>
+                Kriteria "@_deleteTarget?.Name" akan dihapus dari daftar. Pastikan total bobot kriteria aktif kembali tepat 100% lalu klik <strong>Simpan Perubahan</strong>.
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+            <Button Variant="ButtonVariant.Outline" OnClick="() => _deleteDialogOpen = false">Batal</Button>
+            <Button Variant="ButtonVariant.Destructive" OnClick="ExecuteDeleteCriterion">Ya, Hapus</Button>
+        </AlertDialogFooter>
+    </AlertDialogContent>
+</AlertDialog>
+
+<AlertDialog @bind-IsOpen="_reorderDialogOpen">
+    <AlertDialogContent>
+        <AlertDialogHeader>
+            <AlertDialogTitle>Ubah Urutan Kriteria?</AlertDialogTitle>
+            <AlertDialogDescription>
+                @_pendingReorderDescription
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+            <Button Variant="ButtonVariant.Outline" OnClick="CancelCriterionReorder">Batal</Button>
+            <Button OnClick="ConfirmCriterionReorder">Ya, Terapkan Urutan</Button>
+        </AlertDialogFooter>
+    </AlertDialogContent>
+</AlertDialog>
 
 @code {
     private List<ScoreCriterion> _criteria = [];
@@ -169,6 +239,15 @@
 
     private ScoreCriterion? _editingCriterion;
     private bool _levelDialogOpen;
+
+    private ScoreCriterion? _deleteTarget;
+    private bool _deleteDialogOpen;
+
+    private Guid? _draggedCriterionId;
+    private Guid? _dragOverCriterionId;
+    private bool _reorderDialogOpen;
+    private List<ScoreCriterion>? _pendingReorderedCriteria;
+    private string _pendingReorderDescription = string.Empty;
 
     private decimal ActiveWeight
     {
@@ -233,10 +312,54 @@
 
     private static void OnWeightChanged(ScoreCriterion item, string val)
     {
+        if (string.IsNullOrWhiteSpace(val))
+        {
+            item.Weight = 0;
+            return;
+        }
+
         if (decimal.TryParse(val, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var w))
         {
             item.Weight = Math.Max(0, w);
         }
+    }
+
+    private void ConfirmDeleteCriterion(ScoreCriterion item)
+    {
+        if (_criteria.Count <= 1) return;
+        _deleteTarget = item;
+        _deleteDialogOpen = true;
+    }
+
+    private void ExecuteDeleteCriterion()
+    {
+        if (_deleteTarget is not null && _criteria.Count > 1)
+        {
+            _criteria.Remove(_deleteTarget);
+            SortCriteria();
+        }
+        _deleteTarget = null;
+        _deleteDialogOpen = false;
+    }
+
+    private void AddLevel()
+    {
+        if (_editingCriterion is null) return;
+        var nextVal = _editingCriterion.Levels.Count > 0
+            ? _editingCriterion.Levels.Max(static l => l.Value) + 1
+            : 1;
+        _editingCriterion.Levels.Add(new ScoreLevel
+        {
+            Value = nextVal,
+            Label = $"{nextVal} - Level Baru",
+            Description = string.Empty
+        });
+    }
+
+    private static void RemoveLevel(ScoreCriterion criterion, ScoreLevel level)
+    {
+        if (criterion.Levels.Count <= 1) return;
+        criterion.Levels.Remove(level);
     }
 
     private void OnSortOrderChanged(ScoreCriterion item, string val)
@@ -246,6 +369,70 @@
             item.SortOrder = order;
             SortCriteria();
         }
+    }
+
+    private void OnCriterionDragStart(Guid id)
+    {
+        _draggedCriterionId = id;
+        _dragOverCriterionId = null;
+    }
+
+    private void OnCriterionDragEnter(Guid targetId)
+    {
+        if (_draggedCriterionId.HasValue && _draggedCriterionId.Value != targetId)
+        {
+            _dragOverCriterionId = targetId;
+        }
+    }
+
+    private void OnCriterionDragEnd()
+    {
+        _draggedCriterionId = null;
+        _dragOverCriterionId = null;
+    }
+
+    private void OnCriterionDrop(Guid targetId)
+    {
+        if (!_draggedCriterionId.HasValue || _draggedCriterionId.Value == targetId)
+        {
+            OnCriterionDragEnd();
+            return;
+        }
+
+        var oldIndex = _criteria.FindIndex(c => c.Id == _draggedCriterionId.Value);
+        var newIndex = _criteria.FindIndex(c => c.Id == targetId);
+        OnCriterionDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var reordered = _criteria.ToList();
+        var moved = reordered[oldIndex];
+        reordered.RemoveAt(oldIndex);
+        reordered.Insert(newIndex, moved);
+
+        _pendingReorderedCriteria = reordered;
+        _pendingReorderDescription = $"Pindahkan kriteria \"{moved.Name}\" ke urutan #{newIndex + 1}? (Klik Simpan Perubahan untuk menyimpan permanen.)";
+        _reorderDialogOpen = true;
+    }
+
+    private void CancelCriterionReorder()
+    {
+        _reorderDialogOpen = false;
+        _pendingReorderedCriteria = null;
+        _pendingReorderDescription = string.Empty;
+    }
+
+    private void ConfirmCriterionReorder()
+    {
+        if (_pendingReorderedCriteria is not null)
+        {
+            for (var i = 0; i < _pendingReorderedCriteria.Count; i++)
+            {
+                _pendingReorderedCriteria[i].SortOrder = i + 1;
+            }
+            _criteria = _pendingReorderedCriteria;
+        }
+        CancelCriterionReorder();
     }
 
     private void OpenLevelEditor(ScoreCriterion item)

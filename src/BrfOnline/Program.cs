@@ -6,6 +6,7 @@ using BrfOnline.Entities;
 using BrfOnline.Services;
 using BrfOnline.Services.Announcements;
 using BrfOnline.Services.Brf;
+using BrfOnline.Services.IBCD;
 using BrfOnline.Services.Login;
 using BrfOnline.Services.MasterData;
 using BrfOnline.Services.RatePriorities;
@@ -107,6 +108,7 @@ builder.Services.AddScoped<IUsersService, UsersService>();
 builder.Services.AddScoped<ITimelineService, TimelineService>();
 builder.Services.AddScoped<IRatePrioritiesService, RatePrioritiesService>();
 builder.Services.AddScoped<IAnnouncementsService, AnnouncementsService>();
+builder.Services.AddScoped<IIBCDService, IBCDService>();
 builder.Services.AddScoped<SonnerService>();
 builder.Services.AddScoped<ISonnerService>(sp => sp.GetRequiredService<SonnerService>());
 

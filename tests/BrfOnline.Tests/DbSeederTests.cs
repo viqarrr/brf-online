@@ -29,6 +29,8 @@ public class DbSeederTests
         Assert.Equal(5, await db.RatePriorities.CountAsync());
         Assert.Equal(2, await db.Announcements.CountAsync());
         Assert.Equal(3, await db.Timelines.CountAsync());
+        Assert.Equal(6, await db.IBCDQuestions.CountAsync());
+        Assert.Equal(3, await db.IBCDQuestionOptions.CountAsync());
 
         // Total PriorityPercentage = 100%
         var totalPercentage = await db.QuestionRatePriorities.SumAsync(q => q.PriorityPercentage);
@@ -52,5 +54,7 @@ public class DbSeederTests
         Assert.Equal(5, await db.RatePriorities.CountAsync());
         Assert.Equal(2, await db.Announcements.CountAsync());
         Assert.Equal(3, await db.Timelines.CountAsync());
+        Assert.Equal(6, await db.IBCDQuestions.CountAsync());
+        Assert.Equal(3, await db.IBCDQuestionOptions.CountAsync());
     }
 }

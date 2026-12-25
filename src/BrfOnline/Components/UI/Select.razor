@@ -3,7 +3,7 @@
 <CascadingValue Value="this" IsFixed="true">
     @if (UseCustomSelect)
     {
-        <div class="relative w-full">
+        <div class="relative w-full @(IsOpen ? "z-[60]" : null)" @onkeydown="HandleKeyDown" @onkeydown:stopPropagation="IsOpen">
             @ChildContent
             @if (IsOpen)
             {
@@ -68,6 +68,14 @@
     private async Task HandleBackdropClick()
     {
         await CloseAsync();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (IsOpen && e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
     }
 
     internal bool IsOpen { get; set; }

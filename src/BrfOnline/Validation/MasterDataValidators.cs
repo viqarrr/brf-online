@@ -14,6 +14,9 @@ public sealed class RoleUpsertValidator : AbstractValidator<RoleUpsertRequest>
         RuleFor(x => x.Name)
             .NotEmpty().WithMessage("Nama role wajib diisi.")
             .MaximumLength(100).WithMessage("Nama role maksimal 100 karakter.");
+
+        RuleFor(x => x.Description)
+            .MaximumLength(500).WithMessage("Deskripsi maksimal 500 karakter.");
     }
 }
 
@@ -28,6 +31,9 @@ public sealed class DepartmentUpsertValidator : AbstractValidator<DepartmentUpse
         RuleFor(x => x.Name)
             .NotEmpty().WithMessage("Nama departemen wajib diisi.")
             .MaximumLength(100).WithMessage("Nama departemen maksimal 100 karakter.");
+
+        RuleFor(x => x.Description)
+            .MaximumLength(500).WithMessage("Deskripsi maksimal 500 karakter.");
     }
 }
 
@@ -53,6 +59,9 @@ public sealed class CreateUserValidator : AbstractValidator<CreateUserRequest>
 
         RuleFor(x => x.DepartmentId)
             .NotEqual(Guid.Empty).WithMessage("Departemen wajib dipilih.");
+
+        RuleFor(x => x.Description)
+            .MaximumLength(500).WithMessage("Deskripsi maksimal 500 karakter.");
     }
 }
 
@@ -79,5 +88,8 @@ public sealed class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
 
         RuleFor(x => x.DepartmentId)
             .NotEqual(Guid.Empty).WithMessage("Departemen wajib dipilih.");
+
+        RuleFor(x => x.Description)
+            .MaximumLength(500).WithMessage("Deskripsi maksimal 500 karakter.");
     }
 }

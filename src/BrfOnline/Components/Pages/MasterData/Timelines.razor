@@ -30,10 +30,15 @@
                            ValueChanged="OnSearchChanged"
                            Placeholder="Cari nama tahapan atau pertanyaan timeline..." />
                 </div>
-                <Select Value="@_statusFilter" ValueChanged="OnStatusChanged">
-                    <option value="">Semua Status</option>
-                    <option value="true">Aktif</option>
-                    <option value="false">Nonaktif</option>
+                <Select UseCustomSelect="true" Value="@_statusFilter" ValueChanged="OnStatusChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(_statusFilter switch { "true" => "Aktif", "false" => "Nonaktif", _ => "Semua Status" })</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Status</SelectItem>
+                        <SelectItem Value="true">Aktif</SelectItem>
+                        <SelectItem Value="false">Nonaktif</SelectItem>
+                    </SelectContent>
                 </Select>
             </div>
         </CardContent>
@@ -72,11 +77,18 @@
     }
     else
     {
+        @if (CanDragReorder)
+        {
+            <p class="text-xs text-muted-foreground">
+                Seret ikon titik enam (<span class="font-medium text-foreground">⋮⋮</span>) pada baris untuk mengubah urutan tahapan timeline.
+            </p>
+        }
+
         <Card Class="overflow-hidden">
             <Table>
                 <TableHeader Class="bg-muted/40">
                     <TableRow Class="hover:bg-transparent">
-                        <TableHead Class="w-24">Urutan</TableHead>
+                        <TableHead Class="w-28">Urutan</TableHead>
                         <TableHead>Tahapan / Pertanyaan</TableHead>
                         <TableHead class="w-40">Tanggal Mulai</TableHead>
                         <TableHead class="w-40">Tanggal Selesai</TableHead>
@@ -87,9 +99,26 @@
                 <TableBody>
                     @foreach (var item in _result.Items)
                     {
-                        <TableRow @key="item.Id">
+                        var isDragging = _draggedId == item.Id;
+                        var isDropTarget = _dragOverId == item.Id && _draggedId != item.Id;
+                        <TableRow @key="item.Id"
+                                  draggable="@(CanDragReorder ? "true" : "false")"
+                                  @ondragstart="@(() => OnDragStart(item.Id))"
+                                  @ondragover:preventDefault
+                                  @ondragenter="@(() => OnDragEnter(item.Id))"
+                                  @ondrop="@(() => OnDrop(item.Id))"
+                                  @ondragend="OnDragEnd"
+                                  Class="@($"dnd-item {(isDragging ? "opacity-45" : "")} {(isDropTarget ? "dnd-row-over" : "")}")">
                             <TableCell class="font-mono text-xs font-semibold whitespace-nowrap">
-                                #@item.Sequence
+                                <div class="inline-flex items-center gap-1.5">
+                                    @if (CanDragReorder)
+                                    {
+                                        <span class="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Seret untuk mengurutkan">
+                                            <Blazicon Svg="Lucide.GripVertical" class="h-3.5 w-3.5" />
+                                        </span>
+                                    }
+                                    <span>#@item.Sequence</span>
+                                </div>
                             </TableCell>
                             <TableCell class="font-medium">@item.Question</TableCell>
                             <TableCell class="text-sm text-muted-foreground whitespace-nowrap">
@@ -165,13 +194,6 @@
                        Placeholder="Contoh: Pengajuan & Finalisasi Dokumen BRF" />
             </Field>
 
-            <Field Label="Urutan (Sequence)" Required="true" Error="@GetFieldError("sequence")">
-                <Input Type="number"
-                       Value="@_formSequence"
-                       ValueChanged="v => _formSequence = v"
-                       Placeholder="1" />
-            </Field>
-
             <div class="grid gap-4 sm:grid-cols-2">
                 <Field Label="Tanggal Mulai" Required="true" Error="@GetFieldError("startDate")">
                     <Input Type="date"
@@ -217,6 +239,21 @@
     </AlertDialogContent>
 </AlertDialog>
 
+<AlertDialog @bind-IsOpen="_reorderDialogOpen">
+    <AlertDialogContent>
+        <AlertDialogHeader>
+            <AlertDialogTitle>Simpan Perubahan Urutan?</AlertDialogTitle>
+            <AlertDialogDescription>
+                @_pendingReorderDescription
+            </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+            <Button Variant="ButtonVariant.Outline" Disabled="_reordering" OnClick="CancelReorder">Batal</Button>
+            <Button IsLoading="_reordering" OnClick="ConfirmReorderAsync">Ya, Simpan Urutan</Button>
+        </AlertDialogFooter>
+    </AlertDialogContent>
+</AlertDialog>
+
 @code {
     private readonly MasterDataQuery _query = new() { Page = 1, PageSize = 10 };
     private readonly CancellationTokenSource _lifetimeCts = new();
@@ -231,7 +268,7 @@
     private bool _saving;
     private Guid? _editingId;
     private string _formQuestion = string.Empty;
-    private string _formSequence = "1";
+    private int _formSequence = 1;
     private string _formStartDate = string.Empty;
     private string _formEndDate = string.Empty;
     private bool _formIsActive = true;
@@ -241,6 +278,19 @@
     private bool _deleteDialogOpen;
     private bool _deleting;
     private TimelineDto? _deleteTarget;
+
+    private Guid? _draggedId;
+    private Guid? _dragOverId;
+    private bool _reorderDialogOpen;
+    private bool _reordering;
+    private List<Guid> _pendingReorderIds = [];
+    private string _pendingReorderDescription = string.Empty;
+
+    private bool CanDragReorder =>
+        string.IsNullOrWhiteSpace(_query.Search)
+        && !_query.IsActive.HasValue
+        && _result is not null
+        && _result.TotalPages <= 1;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -343,7 +393,7 @@
 
         _editingId = null;
         _formQuestion = string.Empty;
-        _formSequence = nextSequence.ToString(CultureInfo.InvariantCulture);
+        _formSequence = nextSequence;
         _formStartDate = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _formEndDate = today.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _formIsActive = true;
@@ -356,7 +406,7 @@
     {
         _editingId = item.Id;
         _formQuestion = item.Question;
-        _formSequence = item.Sequence.ToString(CultureInfo.InvariantCulture);
+        _formSequence = item.Sequence;
         _formStartDate = item.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _formEndDate = item.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _formIsActive = item.IsActive;
@@ -369,12 +419,6 @@
     {
         _formError = null;
         _fieldErrors = new(StringComparer.OrdinalIgnoreCase);
-
-        if (!int.TryParse(_formSequence, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sequence))
-        {
-            _fieldErrors["sequence"] = ["Urutan (Sequence) harus berupa angka."];
-            return;
-        }
 
         if (!DateOnly.TryParseExact(_formStartDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var startDate))
         {
@@ -394,7 +438,7 @@
             var request = new TimelineUpsertRequest
             {
                 Question = _formQuestion,
-                Sequence = sequence,
+                Sequence = _formSequence,
                 StartDate = startDate,
                 EndDate = endDate,
                 IsActive = _formIsActive
@@ -456,6 +500,86 @@
 
     private string? GetFieldError(string field)
         => _fieldErrors.TryGetValue(field, out var errors) && errors.Length > 0 ? errors[0] : null;
+
+    private void OnDragStart(Guid id)
+    {
+        _draggedId = id;
+        _dragOverId = null;
+    }
+
+    private void OnDragEnter(Guid targetId)
+    {
+        if (_draggedId.HasValue && _draggedId.Value != targetId)
+        {
+            _dragOverId = targetId;
+        }
+    }
+
+    private void OnDragEnd()
+    {
+        _draggedId = null;
+        _dragOverId = null;
+    }
+
+    private void OnDrop(Guid targetId)
+    {
+        if (!CanDragReorder || _result is null || !_draggedId.HasValue || _draggedId.Value == targetId)
+        {
+            OnDragEnd();
+            return;
+        }
+
+        var oldIndex = _result.Items.FindIndex(x => x.Id == _draggedId.Value);
+        var newIndex = _result.Items.FindIndex(x => x.Id == targetId);
+        OnDragEnd();
+
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex) return;
+
+        var reordered = _result.Items.ToList();
+        var moved = reordered[oldIndex];
+        reordered.RemoveAt(oldIndex);
+        reordered.Insert(newIndex, moved);
+
+        _pendingReorderIds = reordered.Select(x => x.Id).ToList();
+        _pendingReorderDescription = $"Pindahkan tahapan \"{moved.Question}\" ke posisi #{newIndex + 1}?";
+        _reorderDialogOpen = true;
+    }
+
+    private void CancelReorder()
+    {
+        _reorderDialogOpen = false;
+        _pendingReorderIds = [];
+        _pendingReorderDescription = string.Empty;
+    }
+
+    private async Task ConfirmReorderAsync()
+    {
+        if (_pendingReorderIds.Count == 0)
+        {
+            CancelReorder();
+            return;
+        }
+
+        _reordering = true;
+        try
+        {
+            var res = await TimelineService.ReorderTimelinesAsync(_pendingReorderIds, _lifetimeCts.Token);
+            if (res.IsSuccess)
+            {
+                Sonner.Success("Urutan timeline diperbarui.");
+                CancelReorder();
+                await LoadAsync();
+            }
+            else
+            {
+                Sonner.Error(res.ErrorMessage ?? "Gagal menyimpan urutan timeline.");
+            }
+        }
+        finally
+        {
+            _reordering = false;
+        }
+    }
 
     public void Dispose()
     {

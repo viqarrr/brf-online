@@ -122,4 +122,8 @@ public sealed class MasterDataController(
         var result = await timelineService.DeleteTimelineAsync(id, ct);
         return result.IsSuccess ? NoContent() : ToActionResult(result);
     }
+
+    [HttpPost("timelines/reorder")]
+    public async Task<IActionResult> ReorderTimelines([FromBody] List<Guid> orderedIds, CancellationToken ct)
+        => ToActionResult(await timelineService.ReorderTimelinesAsync(orderedIds, ct));
 }

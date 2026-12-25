@@ -33,20 +33,30 @@
                            Placeholder="Cari judul atau isi pengumuman..." />
                 </div>
 
-                <Select Value="@_categoryFilter" ValueChanged="OnCategoryChanged">
-                    <option value="">Semua Kategori</option>
-                    @foreach (var cat in AnnouncementCategories.All)
-                    {
-                        <option @key="cat" value="@cat">@cat</option>
-                    }
+                <Select UseCustomSelect="true" Value="@_categoryFilter" ValueChanged="OnCategoryChanged">
+                    <SelectTrigger>
+                        <span class="truncate">@(string.IsNullOrEmpty(_categoryFilter) ? "Semua Kategori" : _categoryFilter)</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem Value="">Semua Kategori</SelectItem>
+                        @foreach (var cat in AnnouncementCategories.All)
+                        {
+                            <SelectItem @key="cat" Value="@cat">@cat</SelectItem>
+                        }
+                    </SelectContent>
                 </Select>
 
                 @if (_canManage)
                 {
-                    <Select Value="@_publishFilter" ValueChanged="OnPublishFilterChanged">
-                        <option value="">Semua Status</option>
-                        <option value="true">Dipublikasikan</option>
-                        <option value="false">Draft</option>
+                    <Select UseCustomSelect="true" Value="@_publishFilter" ValueChanged="OnPublishFilterChanged">
+                        <SelectTrigger>
+                            <span class="truncate">@(_publishFilter switch { "true" => "Dipublikasikan", "false" => "Draft", _ => "Semua Status" })</span>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem Value="">Semua Status</SelectItem>
+                            <SelectItem Value="true">Dipublikasikan</SelectItem>
+                            <SelectItem Value="false">Draft</SelectItem>
+                        </SelectContent>
                     </Select>
                 }
             </div>
@@ -182,11 +192,16 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <Field Label="Kategori" Required="true" Error="@GetFieldError("category")">
-                    <Select Value="@_formCategory" ValueChanged="v => _formCategory = v">
-                        @foreach (var cat in AnnouncementCategories.All)
-                        {
-                            <option @key="cat" value="@cat">@cat</option>
-                        }
+                    <Select UseCustomSelect="true" Value="@_formCategory" ValueChanged="v => _formCategory = v">
+                        <SelectTrigger>
+                            <span class="truncate">@(string.IsNullOrEmpty(_formCategory) ? "Pilih kategori..." : _formCategory)</span>
+                        </SelectTrigger>
+                        <SelectContent>
+                            @foreach (var cat in AnnouncementCategories.All)
+                            {
+                                <SelectItem @key="cat" Value="@cat">@cat</SelectItem>
+                            }
+                        </SelectContent>
                     </Select>
                 </Field>
 

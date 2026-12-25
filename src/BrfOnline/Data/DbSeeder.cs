@@ -1,4 +1,5 @@
 using BrfOnline.Auth;
+using BrfOnline.Dtos;
 using BrfOnline.Entities;
 using BrfOnline.Services.Brf;
 using Microsoft.AspNetCore.Identity;
@@ -89,6 +90,7 @@ public static class DbSeeder
         await SeedRatePrioritiesAsync(db, now, ct);
         await SeedAnnouncementsAsync(db, now, ct);
         await SeedTimelinesAsync(db, now, ct);
+        await SeedIBCDQuestionsAsync(db, now, ct);
 
         logger?.LogInformation("Seeding database BRF Online selesai. Users baru ditambahkan: {UsersAdded}.", usersAdded);
     }
@@ -511,6 +513,172 @@ public static class DbSeeder
             }
 
             db.Timelines.Add(item);
+            added = true;
+        }
+
+        if (added)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private static async Task SeedIBCDQuestionsAsync(
+        AppDbContext db,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var templateId = IBCDDefaults.DefaultFormTemplateId;
+        var existingIds = await db.IBCDQuestions
+            .AsNoTracking()
+            .Where(q => q.FormTemplateId == templateId)
+            .Select(q => q.Id)
+            .ToListAsync(ct);
+        var idSet = new HashSet<Guid>(existingIds);
+
+        var q1Id = Guid.Parse("66666666-6666-6666-6666-666666660101");
+        var q2Id = Guid.Parse("66666666-6666-6666-6666-666666660102");
+        var q3Id = Guid.Parse("66666666-6666-6666-6666-666666660103");
+        var q3aId = Guid.Parse("66666666-6666-6666-6666-666666660104");
+        var q3bId = Guid.Parse("66666666-6666-6666-6666-666666660105");
+        var q3cId = Guid.Parse("66666666-6666-6666-6666-666666660106");
+
+        var added = false;
+
+        if (!idSet.Contains(q1Id))
+        {
+            db.IBCDQuestions.Add(new IBCDQuestion
+            {
+                Id = q1Id,
+                FormTemplateId = templateId,
+                Label = "Jelaskan latar belakang dan kebutuhan bisnis utama yang mendasari usulan ini.",
+                Type = IBCDQuestionType.LongText,
+                OrderIndex = 1,
+                IsRequired = true,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            added = true;
+        }
+
+        if (!idSet.Contains(q2Id))
+        {
+            db.IBCDQuestions.Add(new IBCDQuestion
+            {
+                Id = q2Id,
+                FormTemplateId = templateId,
+                Label = "Pilih dampak operasional yang diharapkan dari implementasi solusi ini.",
+                Type = IBCDQuestionType.Checkbox,
+                OrderIndex = 2,
+                IsRequired = true,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+                Options =
+                [
+                    new IBCDQuestionOption
+                    {
+                        Id = Guid.Parse("66666666-6666-6666-6666-666666660201"),
+                        IBCDQuestionId = q2Id,
+                        Label = "Efisiensi waktu proses",
+                        OrderIndex = 1,
+                        IsActive = true,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    },
+                    new IBCDQuestionOption
+                    {
+                        Id = Guid.Parse("66666666-6666-6666-6666-666666660202"),
+                        IBCDQuestionId = q2Id,
+                        Label = "Pengurangan biaya operasional",
+                        OrderIndex = 2,
+                        IsActive = true,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    },
+                    new IBCDQuestionOption
+                    {
+                        Id = Guid.Parse("66666666-6666-6666-6666-666666660203"),
+                        IBCDQuestionId = q2Id,
+                        Label = "Peningkatan kepatuhan regulasi / SOP",
+                        OrderIndex = 3,
+                        IsActive = true,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    }
+                ]
+            });
+            added = true;
+        }
+
+        if (!idSet.Contains(q3Id))
+        {
+            db.IBCDQuestions.Add(new IBCDQuestion
+            {
+                Id = q3Id,
+                FormTemplateId = templateId,
+                Label = "Rincian Kesiapan Implementasi",
+                Type = IBCDQuestionType.Group,
+                OrderIndex = 3,
+                IsRequired = false,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            added = true;
+        }
+
+        IBCDQuestion[] subQuestions =
+        [
+            new()
+            {
+                Id = q3aId,
+                FormTemplateId = templateId,
+                ParentQuestionId = q3Id,
+                Label = "Ketersediaan data dan sumber integrasi saat ini",
+                Type = IBCDQuestionType.LongText,
+                OrderIndex = 1,
+                IsRequired = true,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                Id = q3bId,
+                FormTemplateId = templateId,
+                ParentQuestionId = q3Id,
+                Label = "Unit kerja / fungsi lain yang terdampak",
+                Type = IBCDQuestionType.LongText,
+                OrderIndex = 2,
+                IsRequired = false,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                Id = q3cId,
+                FormTemplateId = templateId,
+                ParentQuestionId = q3Id,
+                Label = "Risiko utama jika implementasi tertunda",
+                Type = IBCDQuestionType.LongText,
+                OrderIndex = 3,
+                IsRequired = false,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            }
+        ];
+
+        foreach (var sub in subQuestions)
+        {
+            if (idSet.Contains(sub.Id))
+            {
+                continue;
+            }
+
+            db.IBCDQuestions.Add(sub);
             added = true;
         }
 

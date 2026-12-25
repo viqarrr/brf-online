@@ -4,21 +4,24 @@
 
 <Sidebar Collapsible="SidebarCollapsible.Icon">
     <SidebarHeader
-        Class="h-14 flex-row items-center gap-3 border-b border-sidebar-border px-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2">
-        <img src="images/logo-placeholder.svg" alt="Logo BRF Online" class="h-8 w-8 shrink-0 rounded-md" />
+        Class="h-16 flex-row items-center gap-3 border-b border-sidebar-border/80 px-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2">
+        <img src="images/logo-placeholder.svg" alt="Logo BRF Online" class="h-8 w-8 shrink-0 rounded-lg ring-1 ring-white/15" />
         <div class="flex flex-col overflow-hidden group-data-[collapsible=icon]:hidden">
-            <span class="font-heading truncate text-sm font-bold tracking-tight">BRF Online</span>
-            <span class="truncate text-[11px] opacity-75">Input &amp; Export</span>
+            <span class="font-heading truncate text-[15px] font-bold tracking-tight text-white">BRF Online</span>
+            <span class="truncate text-[11px] text-sidebar-foreground/65">Input &amp; Export</span>
         </div>
     </SidebarHeader>
 
-    <SidebarContent>
-        <SidebarGroup>
+    <SidebarContent Class="gap-0 py-2">
+        <SidebarGroup Class="px-2 py-1.5">
+            <SidebarGroupLabel Class="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">
+                Utama
+            </SidebarGroupLabel>
             <SidebarGroupContent>
-                <SidebarMenu>
+                <SidebarMenu Class="space-y-0.5">
                     <SidebarMenuItem>
                         <SidebarMenuButton Href="@AppRoutes.Home" IsActive="@IsExactRoute("", "dashboard")"
-                                           Tooltip="Dashboard" Class="h-9 px-3">
+                                           Tooltip="Dashboard" Class="@MenuItemClass">
                             <Blazicon Svg="Lucide.LayoutDashboard" class="size-4 shrink-0" />
                             <span>Dashboard</span>
                         </SidebarMenuButton>
@@ -26,16 +29,27 @@
 
                     <SidebarMenuItem>
                         <SidebarMenuButton Href="@AppRoutes.Announcements" IsActive="@IsPrefixRoute("announcements")"
-                                           Tooltip="Papan Pengumuman" Class="h-9 px-3">
+                                           Tooltip="Papan Pengumuman" Class="@MenuItemClass">
                             <Blazicon Svg="Lucide.Megaphone" class="size-4 shrink-0" />
                             <span>Pengumuman</span>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
+                </SidebarMenu>
+            </SidebarGroupContent>
+        </SidebarGroup>
 
+        <SidebarSeparator Class="mx-3 my-1.5 bg-sidebar-border/80 group-data-[collapsible=icon]:mx-2" />
+
+        <SidebarGroup Class="px-2 py-1.5">
+            <SidebarGroupLabel Class="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">
+                BRF
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+                <SidebarMenu Class="space-y-0.5">
                     <AuthorizeView Policy="BrfReadAny">
                         <SidebarMenuItem>
                             <SidebarMenuButton Href="@AppRoutes.BrfList" IsActive="@IsPrefixRoute("brf")"
-                                               Tooltip="Daftar BRF" Class="h-9 px-3">
+                                               Tooltip="Daftar BRF" Class="@MenuItemClass">
                                 <Blazicon Svg="Lucide.List" class="size-4 shrink-0" />
                                 <span>Daftar BRF</span>
                             </SidebarMenuButton>
@@ -45,7 +59,7 @@
                     <AuthorizeView Policy="@Permissions.RankingRead">
                         <SidebarMenuItem>
                             <SidebarMenuButton Href="@AppRoutes.Ranking" IsActive="@IsExactRoute("ranking")"
-                                               Tooltip="Ranking BRF" Class="h-9 px-3">
+                                               Tooltip="Ranking BRF" Class="@MenuItemClass">
                                 <Blazicon Svg="Lucide.Award" class="size-4 shrink-0" />
                                 <span>Ranking BRF</span>
                             </SidebarMenuButton>
@@ -55,108 +69,95 @@
                     <AuthorizeView Policy="@Permissions.CriteriaManage">
                         <SidebarMenuItem>
                             <SidebarMenuButton Href="@AppRoutes.AdminCriteria"
-                                               IsActive="@IsExactRoute("admin/criteria")" Tooltip="Kriteria Penilaian"
-                                               Class="h-9 px-3">
+                                               IsActive="@IsExactRoute("admin/criteria")" Tooltip="Kriteria Penilaian BRF"
+                                               Class="@MenuItemClass">
                                 <Blazicon Svg="Lucide.Settings" class="size-4 shrink-0" />
                                 <span>Kriteria Penilaian</span>
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     </AuthorizeView>
-
-                    <AuthorizeView Policy="@Permissions.MasterDataAccess">
-                        @if (IsIconCollapsed)
-                        {
-                            <SidebarMenuItem>
-                                <SidebarMenuButton Href="@AppRoutes.MasterDataDepartments"
-                                                   IsActive="@IsPrefixRoute("masterdata")" Tooltip="Data Master" Class="h-9 px-3">
-                                    <Blazicon Svg="Lucide.Database" class="size-4 shrink-0" />
-                                    <span>Data Master</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                        }
-                        else
-                        {
-                            <Collapsible @bind-IsOpen="_masterDataOpen">
-                                <SidebarMenuItem>
-                                    <CollapsibleTrigger
-                                        class="@Shell.Cn("peer/menu-button flex h-9 w-full cursor-pointer items-center justify-between rounded-md px-3 text-left text-sm outline-none ring-sidebar-ring transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2", IsPrefixRoute("masterdata") ? "bg-sidebar-accent/70 font-medium text-sidebar-accent-foreground" : "text-sidebar-foreground")">
-                                        <span class="flex items-center gap-2 overflow-hidden">
-                                            <Blazicon Svg="Lucide.Database" class="size-4 shrink-0" />
-                                            <span class="truncate">Data Master</span>
-                                        </span>
-                                    </CollapsibleTrigger>
-                                    <CollapsibleContent>
-                                        <SidebarMenuSub>
-                                            <SidebarMenuSubItem>
-                                                <SidebarMenuSubButton Href="@AppRoutes.MasterDataUsers"
-                                                                      IsActive="@IsExactRoute("masterdata/users", "masterdata")"
-                                                                      Class="h-9 gap-2 px-2.5 text-sm">
-                                                    <Blazicon Svg="Lucide.Users" class="size-4 shrink-0" />
-                                                    <span>Pengguna</span>
-                                                </SidebarMenuSubButton>
-                                            </SidebarMenuSubItem>
-                                            <SidebarMenuSubItem>
-                                                <SidebarMenuSubButton Href="@AppRoutes.MasterDataDepartments"
-                                                                      IsActive="@IsExactRoute("masterdata/departments")"
-                                                                      Class="h-9 gap-2 px-2.5 text-sm">
-                                                    <Blazicon Svg="Lucide.Building" class="size-4 shrink-0" />
-                                                    <span>Departemen</span>
-                                                </SidebarMenuSubButton>
-                                            </SidebarMenuSubItem>
-                                            <SidebarMenuSubItem>
-                                                <SidebarMenuSubButton Href="@AppRoutes.MasterDataRoles"
-                                                                      IsActive="@IsExactRoute("masterdata/roles")"
-                                                                      Class="h-9 gap-2 px-2.5 text-sm">
-                                                    <Blazicon Svg="Lucide.Shield" class="size-4 shrink-0" />
-                                                    <span>Roles</span>
-                                                </SidebarMenuSubButton>
-                                            </SidebarMenuSubItem>
-                                            <SidebarMenuSubItem>
-                                                <SidebarMenuSubButton Href="@AppRoutes.MasterDataTimelines"
-                                                                      IsActive="@IsExactRoute("masterdata/timelines")"
-                                                                      Class="h-9 gap-2 px-2.5 text-sm">
-                                                    <Blazicon Svg="Lucide.Calendar" class="size-4 shrink-0" />
-                                                    <span>Timeline</span>
-                                                </SidebarMenuSubButton>
-                                            </SidebarMenuSubItem>
-                                        </SidebarMenuSub>
-                                    </CollapsibleContent>
-                                </SidebarMenuItem>
-                            </Collapsible>
-                        }
-                    </AuthorizeView>
                 </SidebarMenu>
             </SidebarGroupContent>
         </SidebarGroup>
+
+        <AuthorizeView Policy="@Permissions.MasterDataAccess">
+            <SidebarSeparator Class="mx-3 my-1.5 bg-sidebar-border/80 group-data-[collapsible=icon]:mx-2" />
+            <SidebarGroup Class="px-2 py-1.5">
+                <SidebarGroupLabel Class="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">
+                    Data Master
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                    <SidebarMenu Class="space-y-0.5">
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@AppRoutes.MasterDataUsers"
+                                               IsActive="@IsExactRoute("masterdata/users", "masterdata")"
+                                               Tooltip="Pengguna" Class="@MenuItemClass">
+                                <Blazicon Svg="Lucide.Users" class="size-4 shrink-0" />
+                                <span>Pengguna</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@AppRoutes.MasterDataDepartments"
+                                               IsActive="@IsExactRoute("masterdata/departments")"
+                                               Tooltip="Departemen" Class="@MenuItemClass">
+                                <Blazicon Svg="Lucide.Building" class="size-4 shrink-0" />
+                                <span>Departemen</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@AppRoutes.MasterDataRoles"
+                                               IsActive="@IsExactRoute("masterdata/roles")"
+                                               Tooltip="Roles" Class="@MenuItemClass">
+                                <Blazicon Svg="Lucide.Shield" class="size-4 shrink-0" />
+                                <span>Roles</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@AppRoutes.MasterDataTimelines"
+                                               IsActive="@IsExactRoute("masterdata/timelines")"
+                                               Tooltip="Timeline" Class="@MenuItemClass">
+                                <Blazicon Svg="Lucide.Calendar" class="size-4 shrink-0" />
+                                <span>Timeline</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+
+                        <SidebarMenuItem>
+                            <SidebarMenuButton Href="@AppRoutes.MasterDataIbcdQuestions"
+                                               IsActive="@IsExactRoute("masterdata/ibcd-questions")"
+                                               Tooltip="Pertanyaan IBCD" Class="@MenuItemClass">
+                                <Blazicon Svg="Lucide.ClipboardList" class="size-4 shrink-0" />
+                                <span>Pertanyaan IBCD</span>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    </SidebarMenu>
+                </SidebarGroupContent>
+            </SidebarGroup>
+        </AuthorizeView>
     </SidebarContent>
 
     <SidebarRail />
 </Sidebar>
 
 @code {
+    private const string MenuItemClass =
+        "h-9 gap-2.5 rounded-md px-3 text-sm text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent/70 hover:text-white data-[active=true]:bg-sidebar-primary/20 data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:ring-1 data-[active=true]:ring-sidebar-primary/40";
+
     [CascadingParameter] public SidebarProvider? SidebarProvider { get; set; }
 
-    private bool _masterDataOpen;
     private string _currentPath = string.Empty;
-
-    private bool IsIconCollapsed =>
-        SidebarProvider is not null && !SidebarProvider.IsMobile && SidebarProvider.State == "collapsed";
 
     protected override void OnInitialized()
     {
         UpdateCurrentPath(Nav.Uri);
-        _masterDataOpen = IsPrefixRoute("masterdata");
         Nav.LocationChanged += OnLocationChanged;
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         UpdateCurrentPath(e.Location);
-
-        if (IsPrefixRoute("masterdata") && !_masterDataOpen)
-        {
-            _masterDataOpen = true;
-        }
 
         if (SidebarProvider is { IsMobile: true, MobileOpen: true })
         {

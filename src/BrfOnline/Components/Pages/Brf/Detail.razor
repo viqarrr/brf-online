@@ -175,13 +175,19 @@
                                 </CardHeader>
                                 <CardContent Class="space-y-4">
                                     <Field Label="Kategori Requirement" Required="true" Error="@_conclusionCategoryError">
-                                        <Select Value="@_conclusionForm.Category"
+                                        <Select UseCustomSelect="true"
+                                                Value="@_conclusionForm.Category"
                                                 ValueChanged="v => _conclusionForm.Category = string.IsNullOrEmpty(v) ? null : v">
-                                            <option value="">Pilih kategori requirement...</option>
-                                            @foreach (var cat in _lookups.ConclusionCategories)
-                                            {
-                                                <option @key="cat" value="@cat">@cat</option>
-                                            }
+                                            <SelectTrigger>
+                                                <span class="truncate">@(string.IsNullOrEmpty(_conclusionForm.Category) ? "Pilih kategori requirement..." : _conclusionForm.Category)</span>
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem Value="">Pilih kategori requirement...</SelectItem>
+                                                @foreach (var cat in _lookups.ConclusionCategories)
+                                                {
+                                                    <SelectItem @key="cat" Value="@cat">@cat</SelectItem>
+                                                }
+                                            </SelectContent>
                                         </Select>
                                     </Field>
                                     <Field Label="Catatan Kategori">

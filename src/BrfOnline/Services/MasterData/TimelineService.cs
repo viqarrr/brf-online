@@ -148,6 +148,50 @@ public sealed class TimelineService(IDbContextFactory<AppDbContext> dbFactory) :
         return ApiResult<bool>.Success(true);
     }
 
+    public async Task<ApiResult<bool>> ReorderTimelinesAsync(IReadOnlyList<Guid> orderedIds, CancellationToken ct = default)
+    {
+        if (orderedIds.Count == 0)
+        {
+            return ApiResult<bool>.Success(true);
+        }
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var distinctIds = orderedIds.Distinct().ToList();
+        var entities = await db.Timelines
+            .Where(t => distinctIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, ct);
+
+        if (entities.Count == 0)
+        {
+            return ApiResult<bool>.Failure(404, "Timeline tidak ditemukan.");
+        }
+
+        var now = DateTime.UtcNow;
+
+        // 2-phase update agar tidak melanggar unique index Sequence di SQL Server saat tukar posisi.
+        for (var i = 0; i < distinctIds.Count; i++)
+        {
+            if (entities.TryGetValue(distinctIds[i], out var entity))
+            {
+                entity.Sequence = -(i + 1);
+                entity.UpdatedAt = now;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+
+        for (var i = 0; i < distinctIds.Count; i++)
+        {
+            if (entities.TryGetValue(distinctIds[i], out var entity))
+            {
+                entity.Sequence = i + 1;
+                entity.UpdatedAt = now;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+
+        return ApiResult<bool>.Success(true);
+    }
+
     private static IQueryable<TimelineDto> SelectDtos(IQueryable<Timeline> query)
         => query.Select(t => new TimelineDto(
             t.Id,

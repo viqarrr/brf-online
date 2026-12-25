@@ -188,4 +188,22 @@ public class TimelineServiceTests
         var deleteAction = await controller.DeleteTimeline(createdDto.Id, CancellationToken.None);
         Assert.IsType<NoContentResult>(deleteAction);
     }
+
+    [Fact]
+    public async Task ReorderTimelines_SwapsSequenceSafely()
+    {
+        var (db, service, _) = CreateContext();
+        await using var _ = db;
+
+        var t1 = (await service.CreateTimelineAsync(new TimelineUpsertRequest { Question = "Tahap 1", Sequence = 1, StartDate = new DateOnly(2026, 1, 1), EndDate = new DateOnly(2026, 1, 5) })).Data!;
+        var t2 = (await service.CreateTimelineAsync(new TimelineUpsertRequest { Question = "Tahap 2", Sequence = 2, StartDate = new DateOnly(2026, 1, 6), EndDate = new DateOnly(2026, 1, 10) })).Data!;
+        var t3 = (await service.CreateTimelineAsync(new TimelineUpsertRequest { Question = "Tahap 3", Sequence = 3, StartDate = new DateOnly(2026, 1, 11), EndDate = new DateOnly(2026, 1, 15) })).Data!;
+
+        var reorder = await service.ReorderTimelinesAsync([t3.Id, t1.Id, t2.Id]);
+        Assert.True(reorder.IsSuccess);
+
+        var active = await service.GetActiveTimelinesAsync();
+        Assert.Equal([t3.Id, t1.Id, t2.Id], active.Data!.Select(x => x.Id).ToArray());
+        Assert.Equal([1, 2, 3], active.Data!.Select(x => x.Sequence).ToArray());
+    }
 }
